@@ -51,4 +51,29 @@ describe("approvals", () => {
     expect(second.status).toBe("denied");
     expect(second.decidedBy).toMatch(/daily limit/);
   });
+
+  it("refuses a second payment for an invoice that already had one submitted", async () => {
+    const { requestApproval, decide, consumeApproval, read } = await load();
+    const p = requestApproval({ runId: "r6", action: "x", payee: "X", amountUsd: 42.5, reason: "", invoiceId: "inv-1" }, { waitMs: 5000, pollMs: 20 });
+    await new Promise((r) => setTimeout(r, 50));
+    decide(read().approvals[0].id, true, "test");
+    expect((await p).status).toBe("approved");
+    consumeApproval("r6");
+    const again = await requestApproval({ runId: "r7", action: "x", payee: "X", amountUsd: 42.5, reason: "", invoiceId: "inv-1" }, { waitMs: 50 });
+    expect(again.status).toBe("denied");
+    expect(again.decidedBy).toMatch(/inv-1 already had a payment/);
+    // A different bill is still allowed to ask.
+    const other = await requestApproval({ runId: "r8", action: "x", payee: "X", amountUsd: 42.5, reason: "", invoiceId: "inv-2" }, { waitMs: 50, pollMs: 20 });
+    expect(other.status).toBe("expired");
+  });
+
+  it("does not count an approval that was never used on a click", async () => {
+    const { requestApproval, decide, read } = await load();
+    const p = requestApproval({ runId: "r9", action: "x", payee: "X", amountUsd: 10, reason: "", invoiceId: "inv-3" }, { waitMs: 5000, pollMs: 20 });
+    await new Promise((r) => setTimeout(r, 50));
+    decide(read().approvals[0].id, true, "test");
+    await p;
+    const again = await requestApproval({ runId: "r10", action: "x", payee: "X", amountUsd: 10, reason: "", invoiceId: "inv-3" }, { waitMs: 50, pollMs: 20 });
+    expect(again.status).toBe("expired");
+  });
 });

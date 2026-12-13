@@ -12,7 +12,7 @@ export type Chore = {
   startUrl: string;
   task: string;
   /** What the agent will try to pay. Used for the spend check and to verify the page before approval. */
-  payment?: { payee: string; amountUsd: number };
+  payment?: { payee: string; amountUsd: number; invoiceId?: string };
   /** Yes/no question answered by Notte on the final page. The run only counts as a success if this passes. */
   successCheck: string;
   /** Templates have no safe public target yet: bring your own test site. */
@@ -31,7 +31,8 @@ export const chores: Chore[] = [
       "Amount: 42.50. Pay from my first account.",
       "If you see a login form instead of Bill Pay, stop and tell me to reconnect the site. Never guess credentials.",
     ].join("\n"),
-    payment: { payee: "Bay Power & Light", amountUsd: 42.5 },
+    // One payment per invoice: "Run again" on a paid bill is refused. Set BILL_INVOICE_ID to rehearse with a fresh bill.
+    payment: { payee: "Bay Power & Light", amountUsd: 42.5, invoiceId: process.env.BILL_INVOICE_ID || "bay-power-2026-12" },
     successCheck: "Does the page confirm that the bill payment to Bay Power & Light was completed?",
   },
   {

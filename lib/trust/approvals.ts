@@ -2,10 +2,10 @@
 // a Photon message ("yes <id>"), or the terminal. Hard spend limits run first.
 import { config } from "../config";
 import { read, update, id, now, type Approval } from "../store";
-import { checkSpend } from "./policy";
+import { checkDuplicate, checkSpend } from "./policy";
 import { notify } from "../adapters/notify";
 
-export type ApprovalInput = { runId: string; action: string; payee: string; amountUsd: number; reason: string };
+export type ApprovalInput = { runId: string; action: string; payee: string; amountUsd: number; reason: string; invoiceId?: string };
 
 export function spentTodayUsd(): number {
   const today = new Date().toISOString().slice(0, 10);
@@ -29,13 +29,15 @@ export function decide(approvalId: string, approve: boolean, by: string): Approv
 export function consumeApproval(runId: string): Approval | undefined {
   return update((db) => {
     const a = db.approvals.find((x) => x.runId === runId && x.status === "approved" && !x.used);
-    if (a) a.used = true;
+    if (a) Object.assign(a, { used: true, usedAt: now() });
     return a;
   });
 }
 
 export async function requestApproval(input: ApprovalInput, opts: { waitMs?: number; pollMs?: number } = {}): Promise<Approval> {
-  const limit = checkSpend(input, spentTodayUsd(), config.trust);
+  const submitted = read().approvals.filter((a) => a.status === "approved" && a.used);
+  const dup = checkDuplicate(input, submitted.map((a) => ({ invoiceId: a.invoiceId, payee: a.payee, amountUsd: a.amountUsd, runId: a.runId, at: a.usedAt ?? a.decidedAt ?? a.createdAt })));
+  const limit = dup.ok ? checkSpend(input, spentTodayUsd(), config.trust) : dup;
   const approval: Approval = { id: id("apr"), ...input, status: "pending", createdAt: now() };
   if (!limit.ok) {
     approval.status = "denied";

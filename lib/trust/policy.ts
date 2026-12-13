@@ -27,11 +27,33 @@ export function checkSpend(req: PaymentRequest, spentTodayUsd: number, limits: L
   return { ok: true };
 }
 
-/** Does the page (visible text + form values) really show this payee and amount? Returns a reason if not. */
+/**
+ * Does the page (visible text + form values) really show this payee and amount? Returns a reason if not.
+ * Amounts are compared as whole numbers on the page, so 42.50 does not match inside 142.50.
+ */
 export function pageMismatch(pageText: string, payee: string, amountUsd: number): string | undefined {
   const text = pageText.toLowerCase().replace(/,/g, "");
-  const amounts = [amountUsd.toFixed(2), String(amountUsd)];
-  if (!amounts.some((a) => text.includes(a))) return `The amount ${amountUsd.toFixed(2)} is not on the page.`;
+  const numbers = (text.match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
+  if (!numbers.some((n) => Math.abs(n - amountUsd) < 0.005)) return `The amount ${amountUsd.toFixed(2)} is not on the page.`;
   if (!text.includes(payee.trim().toLowerCase())) return `The payee "${payee}" is not on the page.`;
   return undefined;
+}
+
+export type PastPayment = { invoiceId?: string; payee: string; amountUsd: number; runId: string; at: string };
+
+/**
+ * One payment per bill. If this invoice already had a payment submitted (an approval used on a commit click),
+ * refuse: a retry after a lost confirmation, or "Run again", would pay twice. Requests without an invoice id
+ * are not checked here (the daily cap still applies).
+ */
+export function checkDuplicate(req: { invoiceId?: string }, past: PastPayment[]): Decision {
+  if (!req.invoiceId) return { ok: true };
+  const prior = past.find((p) => p.invoiceId === req.invoiceId);
+  if (!prior) return { ok: true };
+  return {
+    ok: false,
+    reason:
+      `Invoice ${req.invoiceId} already had a payment of $${prior.amountUsd.toFixed(2)} to ${prior.payee} submitted at ${prior.at} (run ${prior.runId}). ` +
+      `Don't pay again: check account activity for that debit. If the bill really is unpaid, a human must start a new invoice.`,
+  };
 }

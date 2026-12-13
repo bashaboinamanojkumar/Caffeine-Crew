@@ -115,6 +115,7 @@ See [`.env.example`](.env.example). Required: `NOTTE_API_KEY`, `OPENAI_API_KEY`.
 | `NOTTE_API_KEY` | [console.notte.cc/apikeys](https://console.notte.cc/apikeys) |
 | `OPENAI_API_KEY`, `LLM_PROVIDER`, `LLM_MODEL`, `LLM_BASE_URL`, `LLM_API_KEY` | Model. Default `openai` / `gpt-5.4-mini`. `LLM_BASE_URL` = any OpenAI-compatible gateway |
 | `MAX_PER_PAYMENT_USD`, `MAX_DAILY_USD`, `ALLOWED_PAYEES`, `APPROVAL_TIMEOUT_SEC` | Hard limits, checked before a human is asked |
+| `BILL_INVOICE_ID` | Invoice id of the demo bill (default `bay-power-2026-12`). One payment per invoice: set a new id to pay the bill again in a rehearsal |
 | `APP_TOKEN` | Shared secret for the web app. Set it before you expose the app. Webhooks and `GET /api/health` stay open |
 | `NOTTE_VIEWPORT_*`, `NOTTE_PROXY_COUNTRY`, `NOTTE_PROXY_CITY` | Session viewport, sticky exit location |
 | `TRACEROOT_API_KEY`, `TRACEROOT_HOST_URL`, `TRACEROOT_GIT_REPO`, `TRACEROOT_GIT_REF` | Tracing |
@@ -212,4 +213,5 @@ npx tsx scripts/eval-gym.ts     # traceroot eval over 6 gym scenarios (local: tr
 npm test            # unit: spend limits, approvals (single use, expiry, daily cap), page cross-check, webhook signatures, embed URL
 npm run test:live   # live e2e against Notte production (needs NOTTE_API_KEY + an LLM key; ~3 min; cleans up)
 npm run typecheck
+npm run eval:offline  # bill-pay eval: real runner + trust gate, scripted model, fake ParaBank ledger; before/after in evals/bill-pay/RESULTS.md
 ```

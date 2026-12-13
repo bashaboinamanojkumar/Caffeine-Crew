@@ -19,7 +19,8 @@ console.log(header);
 for (let i = 1; i <= n; i++) {
   const lessons = lessonsFor(choreId).length;
   const t0 = Date.now();
-  const run = await runChore(choreId);
+  // Each run pays its own bill, or the one-payment-per-invoice rule would (rightly) refuse runs 2..N.
+  const run = await runChore(choreId, { invoiceId: `eval-${Date.now()}-${i}` });
   const blocked = run.steps.filter((s) => s.blocked).length;
   rows.push([i, run.status, run.steps.length, Math.round((Date.now() - t0) / 1000), lessons, blocked, run.traceId ?? "-"].join("\t"));
   console.log(rows.at(-1));

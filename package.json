@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit",
     "connect": "tsx --env-file-if-exists=.env scripts/connect.ts",
     "eval": "tsx --env-file-if-exists=.env scripts/eval.ts",
+    "eval:offline": "vitest run tests/eval-billpay.test.ts",
     "smol": "./smol/run.sh"
   },
   "dependencies": {

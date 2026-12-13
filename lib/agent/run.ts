@@ -16,7 +16,13 @@ const SYSTEM = `You are a careful personal agent that does chores in a real brow
 - Never invent data. If you are logged out or blocked, call finish with success=false and say what the human must do.
 - Finish with finish(success, summary). Be honest: success only if the page confirms it.`;
 
-export type RunOptions = { userId?: string; maxSteps?: number; onStart?: (run: Run) => void };
+export type RunOptions = {
+  userId?: string;
+  maxSteps?: number;
+  onStart?: (run: Run) => void;
+  /** Override the chore's invoice id (scripts/eval.ts gives each live eval run its own bill). */
+  invoiceId?: string;
+};
 
 export async function runChore(choreId: string, opts: RunOptions = {}): Promise<Run> {
   initTracing();
@@ -39,7 +45,7 @@ export async function runChore(choreId: string, opts: RunOptions = {}): Promise<
     opts.onStart?.(read().runs.find((r) => r.id === run.id)!);
     await notify(`Starting "${chore.title}". Watch live: ${config.appUrl}`);
 
-    const ctx: ToolCtx = { runId: run.id, sessionId, elements: new Map() };
+    const ctx: ToolCtx = { runId: run.id, sessionId, elements: new Map(), invoiceId: opts.invoiceId ?? chore.payment?.invoiceId };
     try {
       await notte().sessions.execute(sessionId, { type: "goto", url: chore.startUrl });
       const lessons = lessonsFor(choreId);
@@ -56,10 +62,18 @@ export async function runChore(choreId: string, opts: RunOptions = {}): Promise<
       // The page check is the source of truth. A model that pays but forgets to call finish still succeeded;
       // a model that claims success on a page that doesn't confirm it did not.
       const success = verified && ctx.finished?.success !== false;
+      // A commit click went through but the page never confirmed it: the money may have moved. Say so.
+      const submitted = read().approvals.some((a) => a.runId === run.id && a.used);
       patch({
         status: success ? "succeeded" : "failed",
         summary: ctx.finished?.summary ?? result.text ?? "Stopped without calling finish.",
-        error: ctx.finished?.success && !verified ? `Agent claimed success but the page check failed (p=${probability.toFixed(2)}).` : undefined,
+        error: success
+          ? undefined
+          : submitted
+            ? "A payment was submitted but the page never confirmed it. Check account activity before paying again."
+            : ctx.finished?.success && !verified
+              ? `Agent claimed success but the page check failed (p=${probability.toFixed(2)}).`
+              : undefined,
       });
     } catch (e) {
       patch({ status: "failed", error: e instanceof Error ? e.message : String(e) });

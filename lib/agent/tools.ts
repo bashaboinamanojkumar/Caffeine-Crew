@@ -7,7 +7,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { notte } from "../notte";
 import { observe as traced } from "../tracing";
-import { update, now } from "../store";
+import { read, update, now } from "../store";
 import { isSensitiveLabel, pageMismatch } from "../trust/policy";
 import { consumeApproval, requestApproval } from "../trust/approvals";
 import { latestInboundEmails } from "../adapters/primitive";
@@ -17,6 +17,8 @@ export type ToolCtx = {
   runId: string;
   sessionId: string;
   elements: Map<string, Element>;
+  /** The bill being paid, if known. Approvals carry it so the same invoice is never submitted twice. */
+  invoiceId?: string;
   finished?: { success: boolean; summary: string };
 };
 
@@ -101,17 +103,35 @@ async function labelFor(ctx: ToolCtx, ref: string): Promise<string | undefined> 
   return raw && raw !== "null" ? raw.replace(/^"|"$/g, "") : undefined;
 }
 
-/** Block commit clicks without an approval. Fails closed: unknown targets are refused, without using up the approval. */
+/** The page's visible text plus every form value, for checking payee and amount against an approval. */
+async function pageWithValues(ctx: ToolCtx): Promise<string> {
+  const r = await notte().sessions.execute(ctx.sessionId, {
+    type: "evaluate_js",
+    code: `(() => document.body.innerText + "\\n" + [...document.querySelectorAll("input,select,textarea")].map((e) => e.tagName === "SELECT" ? e.options[e.selectedIndex]?.text : e.value).join("\\n"))()`,
+  });
+  return String((r.data as { markdown?: string } | undefined)?.markdown ?? "");
+}
+
+/**
+ * Block commit clicks without an approval. Fails closed: unknown targets are refused, without using up the approval.
+ * The approval covers one payee and one amount: if the form changed since it was approved, the click is refused.
+ */
 async function gate(ctx: ToolCtx, ref: string, operation: string) {
   const label = await labelFor(ctx, ref);
   if (label === undefined)
     return { blocked: true, message: `No element matches "${ref}". Use an id or selector exactly as listed by observe.` };
   if (operation !== "PRESS_ENTER" && !isSensitiveLabel(label)) return undefined;
+  const approval = read().approvals.find((a) => a.runId === ctx.runId && a.status === "approved" && !a.used);
+  if (!approval)
+    return {
+      blocked: true,
+      message: `"${label}" commits a payment or an irreversible change. Call request_approval first, then click it again.`,
+    };
+  const mismatch = pageMismatch(await pageWithValues(ctx), approval.payee, approval.amountUsd);
+  if (mismatch)
+    return { blocked: true, message: `The page no longer matches what was approved ($${approval.amountUsd.toFixed(2)} to ${approval.payee}): ${mismatch}` };
   if (consumeApproval(ctx.runId)) return undefined;
-  return {
-    blocked: true,
-    message: `"${label}" commits a payment or an irreversible change. Call request_approval first, then click it again.`,
-  };
+  return { blocked: true, message: "The approval was already used." };
 }
 
 export function buildTools(ctx: ToolCtx) {
@@ -199,18 +219,13 @@ export function buildTools(ctx: ToolCtx) {
       }),
       execute: step(ctx, "request_approval", async (input: { action: string; payee: string; amountUsd: number; reason: string }) => {
         // Cross-check the claim against what is actually on the page (text + form values) before bothering the human.
-        const r = await n().execute(ctx.sessionId, {
-          type: "evaluate_js",
-          code: `(() => document.body.innerText + "\\n" + [...document.querySelectorAll("input,select,textarea")].map((e) => e.tagName === "SELECT" ? e.options[e.selectedIndex]?.text : e.value).join("\\n"))()`,
-        });
-        const onPage = String((r.data as { markdown?: string } | undefined)?.markdown ?? "");
-        const mismatch = pageMismatch(onPage, input.payee, input.amountUsd);
+        const mismatch = pageMismatch(await pageWithValues(ctx), input.payee, input.amountUsd);
         if (mismatch) return { approved: false, status: "denied", reason: `${mismatch} Fix the form first.` };
         update((db) => {
           const r = db.runs.find((x) => x.id === ctx.runId);
           if (r) r.status = "waiting_approval";
         });
-        const a = await requestApproval({ runId: ctx.runId, ...input });
+        const a = await requestApproval({ runId: ctx.runId, ...input, invoiceId: ctx.invoiceId });
         update((db) => {
           const r = db.runs.find((x) => x.id === ctx.runId);
           if (r) r.status = "running";

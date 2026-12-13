@@ -40,6 +40,10 @@ export type Approval = {
   createdAt: string;
   decidedAt?: string;
   used?: boolean;
+  /** When the approval was spent on a commit click. */
+  usedAt?: string;
+  /** The bill this payment is for. One submitted payment per invoice (lib/trust/policy.ts checkDuplicate). */
+  invoiceId?: string;
 };
 export type Lesson = { choreId: string; text: string; fromRunId: string; at: string };
 /**
