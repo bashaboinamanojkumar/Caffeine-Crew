@@ -1,0 +1,19 @@
+services:
+  gyms:
+    build: .
+    image: personal-agent-gyms-dev
+    command: ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --reload"]
+    ports:
+      - "${PORT:-8000}:${PORT:-8000}"
+    environment:
+      PORT: "${PORT:-8000}"
+      GYMS_DB: "/app/.state/gyms.db"
+      DEV: "1"
+    volumes:
+      - ./app:/app/app:ro
+      - gyms-state-dev:/app/.state
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  gyms-state-dev:

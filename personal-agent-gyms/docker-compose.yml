@@ -1,0 +1,21 @@
+services:
+  gyms:
+    build: .
+    image: personal-agent-gyms
+    ports:
+      - "${PORT:-8000}:${PORT:-8000}"
+    environment:
+      PORT: "${PORT:-8000}"
+      GYMS_DB: "/app/.state/gyms.db"
+      LLM_BASE_URL: "${LLM_BASE_URL:-}"
+      LLM_MODEL: "${LLM_MODEL:-}"
+      LLM_API_KEY: "${LLM_API_KEY:-}"
+    volumes:
+      - gyms-state:/app/.state
+    restart: unless-stopped
+    read_only: false
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  gyms-state:

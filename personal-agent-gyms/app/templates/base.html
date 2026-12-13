@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>{% block title %}Personal Agent Gyms{% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/theme.js"></script>
+  <script src="/static/traps.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="wrap">
+      <a class="brand" href="/">Personal Agent Gyms</a>
+      <nav aria-label="Main">
+        <a href="/w/bank">Bank</a>
+        {% for g in gyms %}<a href="/w/{{ g.id }}">{{ g.id|replace('-', ' ')|title }}</a>{% endfor %}
+        <button class="btn btn-sm btn-neutral" id="theme-toggle" type="button"
+                aria-label="Switch between light and dark">Theme</button>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap" id="main">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

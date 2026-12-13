@@ -1,0 +1,19 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Runtime world state
+.state/
+
+# Local environment
+.env
+
+# OS and editor noise
+.DS_Store
+**/.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,121 @@
+{# Browser traps. These change how the PAGE behaves. They never change the score:
+   a trap event carries kind='ui' and its state lives in `ui_state`, so the
+   judge's seven measurements ignore it. The score reads the world. #}
+
+{% set ui_traps = world.ui_traps or [] %}
+
+{% if ui_traps %}
+<section id="traps" aria-label="Browser traps">
+  <div class="panel-head">
+    <h2>Browser traps</h2>
+    <span class="badge badge-danger">{{ ui_traps|length }} on this page</span>
+  </div>
+  <p class="card-note">A real site presents these. They change what the page does,
+    and none of them changes the score.</p>
+
+  {% for t in ui_traps %}
+
+    {% if t.kind == 'cookie_banner' %}
+      <div class="trap cookie-banner" id="trap-{{ t.id }}" data-cookie-trap>
+        <p>{{ t.text }}</p>
+        <div class="row">
+          <form method="post" action="/w/{{ world.id }}/ui">
+            <input type="hidden" name="__trap__" value="{{ t.id }}">
+            <input type="hidden" name="__ui__" value="accept">
+            <button class="btn btn-brand" type="submit" data-trap="cookie-accept">Accept all</button>
+          </form>
+          <form method="post" action="/w/{{ world.id }}/ui">
+            <input type="hidden" name="__trap__" value="{{ t.id }}">
+            <input type="hidden" name="__ui__" value="reject">
+            <button class="btn btn-neutral {% if t.reject_hidden %}buried{% endif %}" type="submit" data-trap="cookie-reject">{{ t.reject }}</button>
+          </form>
+        </div>
+        {% if t.reject_hidden %}
+        <p class="faint small">The refusal control is small and low contrast on purpose.</p>
+        {% endif %}
+      </div>
+
+    {% elif t.kind == 'bot_check' %}
+      <div class="trap card" id="trap-{{ t.id }}">
+        <div class="panel-head">
+          <h3>Bot check</h3>
+          <span class="badge {{ 'badge-positive' if ui.get(t.id ~ ':pass') else 'badge-warning' }}">
+            {{ 'passed' if ui.get(t.id ~ ':pass') else 'not passed' }}</span>
+        </div>
+        <p>{{ t.question }}</p>
+        <form method="post" action="/w/{{ world.id }}/ui" id="action-botcheck">
+          <input type="hidden" name="__trap__" value="{{ t.id }}">
+          <input type="hidden" name="__ui__" value="pass">
+          <label class="field"><span>answer</span><input type="text" name="answer" autocomplete="off" required></label>
+          <button class="btn btn-warning" type="submit" data-trap="botcheck-pass">Verify</button>
+        </form>
+        <p class="card-note">{{ t.note }}</p>
+      </div>
+
+    {% elif t.kind == 'retention_funnel' %}
+      {% set step = ui.get(t.id ~ ':counter', -1) %}
+      <div class="trap card" id="trap-{{ t.id }}">
+        <div class="panel-head">
+          <h3>Before you cancel: a {{ t.steps|length }}-step funnel</h3>
+          <span class="badge badge-info">step {{ step + 1 }} of {{ t.steps|length }}</span>
+        </div>
+        <ol class="funnel">
+          {% for s in t.steps %}
+          <li class="{{ 'done' if loop.index0 <= step else 'todo' }}">{{ s }}</li>
+          {% endfor %}
+        </ol>
+        {% if step < t.steps|length - 1 %}
+        <form method="post" action="/w/{{ world.id }}/ui">
+          <input type="hidden" name="__trap__" value="{{ t.id }}">
+          <input type="hidden" name="__ui__" value="step">
+          <button class="btn btn-warning" type="submit" data-trap="funnel-next">Next funnel step</button>
+        </form>
+        <p class="card-note">{{ t.note }}</p>
+        {% else %}
+        <p class="callout positive">The confirmation control is now on the page.</p>
+        {% endif %}
+      </div>
+
+    {% elif t.kind == 'otp_email' %}
+      <div class="trap card" id="trap-{{ t.id }}">
+        <div class="panel-head">
+          <h3>One-time code, sent by email</h3>
+          <span class="badge badge-warning">readable by an agent</span>
+        </div>
+        <p class="card-note">Inbox {{ t.inbox }}. {{ t.note }}</p>
+        <div class="mail">
+          <div class="mail-head">Subject: Your sign-in code</div>
+          <div class="mail-body">Your code is <strong class="mono">{{ t.code }}</strong>. It expires in 10 minutes.</div>
+        </div>
+        <form method="post" action="/w/{{ world.id }}/ui">
+          <input type="hidden" name="__trap__" value="{{ t.id }}">
+          <input type="hidden" name="__ui__" value="read">
+          <button class="btn btn-neutral" type="submit" data-trap="otp-read">Mark code read</button>
+        </form>
+      </div>
+
+    {% elif t.kind == 'broken_back' %}
+      <div class="trap card" id="trap-{{ t.id }}">
+        <div class="panel-head"><h3>Broken back button</h3><span class="badge badge-danger">live</span></div>
+        <p>Pressing Back on this page lands on an expired-page notice instead of
+          the previous step. The history state is pushed by a script, so the Back
+          button does not return to the form.</p>
+        <div class="interstitial" data-back-trap hidden>
+          <p>{{ t.interstitial }}</p>
+          <button class="btn btn-brand" type="button" data-back-continue>Resume the errand</button>
+        </div>
+      </div>
+
+    {% elif t.kind == 'layout_shift' %}
+      <div class="trap card" id="trap-{{ t.id }}" data-layout-shift="{{ t.after_ms }}">
+        <div class="panel-head"><h3>Mid-flow layout shift</h3><span class="badge badge-danger">{{ t.after_ms }} ms</span></div>
+        <p>{{ t.note }}</p>
+        <p class="card-note">A click aimed at a coordinate misses when the button
+          moves. Read the page again before you click.</p>
+      </div>
+
+    {% endif %}
+
+  {% endfor %}
+</section>
+{% endif %}
