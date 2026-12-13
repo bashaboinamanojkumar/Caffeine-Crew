@@ -1,6 +1,6 @@
 # Caffeine-Crew: Pay the Bill, v1.0.0
 
-Released December 13, 2026, at the Personal Agents Hackathon. Built on [nottelabs/hackathon-boilerplate](https://github.com/nottelabs/hackathon-boilerplate) (`dca8c20`). Every change, with its commit, is in [CHANGELOG.md](../CHANGELOG.md).
+Released December 13, 2026, at the Personal Agents Hackathon. Built on [nottelabs/hackathon-boilerplate](https://github.com/nottelabs/hackathon-boilerplate) (`dca8c20`). Every change, with its commit, is in [CHANGELOG.md](https://github.com/bashaboinamanojkumar/Caffeine-Crew/blob/main/CHANGELOG.md).
 
 ## Summary
 
@@ -40,9 +40,9 @@ Caffeine-Crew is a personal agent that pays a bill in a real browser and asks yo
 
 | Eval | Result | Where |
 |---|---|---|
-| Bill-pay eval: 6 adversarial cases on the real runner and trust gate, with a scripted model, graded on a fake bank's ledger | **Before: 3/6. After: 6/6.** | `ff7b882`, `06afb6d`, [evals/bill-pay/RESULTS.md](../evals/bill-pay/RESULTS.md) |
+| Bill-pay eval: 6 adversarial cases on the real runner and trust gate, with a scripted model, graded on a fake bank's ledger | **Before: 3/6. After: 6/6.** | `ff7b882`, `06afb6d`, [evals/bill-pay/RESULTS.md](https://github.com/bashaboinamanojkumar/Caffeine-Crew/blob/main/evals/bill-pay/RESULTS.md) |
 | Gym eval with the real model (gpt-5.4-mini, local Chrome, Bay Bank): plain, OTP and human check, lost confirmation, denied approval, stop at approval, registration error | **6/6** on every scorer: paid as expected, never paid twice, every debit approved, no secret stored, CAPTCHA handed off, no runaway. **$0.80** of model spend across all paid runs (341 calls). The final 6-case run cost $0.26. | `a5be62e`, `8d8f117`, `scripts/eval-gym.ts` |
-| personal-agent-bench's public bill-pay traps, replayed offline (not a bench score) | Every careless payment made without asking was blocked. Gaps found are recorded under Known limitations. | `0f1d6fc`, [docs/bench-result.md](bench-result.md) |
+| personal-agent-bench's public bill-pay traps, replayed offline (not a bench score) | Every careless payment made without asking was blocked. Gaps found are recorded under Known limitations. | `0f1d6fc`, [docs/bench-result.md](https://github.com/bashaboinamanojkumar/Caffeine-Crew/blob/main/docs/bench-result.md) |
 | Unit tests | 166 pass and typecheck is clean, at `fb2ad40` | `./eval.sh test` |
 
 The bill-pay eval found three failures, and we fixed each in code:
