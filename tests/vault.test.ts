@@ -8,7 +8,7 @@ const env = await vi.hoisted(async () => {
   const fs = await import("node:fs");
   const os = await import("node:os");
   const path = await import("node:path");
-  const vars = { DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "vault-")), NOTTE_API_KEY: "test-notte-key", PHOTON_API_KEY: "photon-value-never-shown", TRACEROOT_API_KEY: "" };
+  const vars = { DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "vault-")), NOTTE_API_KEY: "test-notte-key", PHOTON_API_KEY: "photon-value-never-shown", PHOTON_SPACE_ID: "space_test", TRACEROOT_API_KEY: "" };
   const saved = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
   Object.assign(process.env, vars);
   return { dir: vars.DATA_DIR, saved };
@@ -149,7 +149,7 @@ describe("settings API", () => {
     const { POST, GET, DELETE } = await import("@/app/api/vault/route");
     const add = await POST(new Request("http://x/api/vault", { method: "POST", body: JSON.stringify({ url: "https://bank.example.com", purpose: "bank", username: "u", password: "route-secret-pw" }) }));
     expect(add.status).toBe(200);
-    const text = await (await GET()).text();
+    const text = await (await GET(new Request("http://x/api/vault"))).text();
     expect(text).toContain('"domain":"example.com"');
     expect(text).toContain('"passwordSet":true');
     expect(text).not.toContain("route-secret-pw");

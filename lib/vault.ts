@@ -146,7 +146,7 @@ export async function preloadVaultSecrets(runId: string, siteUrl: string, userId
 export function vaultLoginHint(p: Record<string, string>): string {
   const user = p.username ?? p.email;
   return [
-    "A saved login for this site is in the user's vault. If the page shows a login form, use it instead of asking:",
+    "A saved login for this site is in the user's vault. Whenever the page shows a login form (also later, if the session expired), sign in with it instead of asking, then carry on:",
     user ? `fill the username/email field with ${user}` : "",
     p.password ? `fill the password field with ${p.password}` : "",
     p.mfa ? `if it asks for a 2FA code, fill ${p.mfa}` : "",

@@ -3,6 +3,7 @@
 import { NotteClient } from "notte-sdk";
 import { config } from "./config";
 import { getOrCreateUser, update } from "./store";
+import { secretProxy } from "./secret-proxy";
 
 let client: NotteClient | undefined;
 export function notte(): NotteClient {
@@ -73,10 +74,27 @@ export async function startLoginSession(profileId: string, url: string) {
   return { sessionId: s.session_id, viewerUrl: embedUrl(s.viewer_url ?? "") };
 }
 
+/**
+ * The secret proxy (lib/secret-proxy.ts), when configured, as a session's proxies: Notte's own exit for every other
+ * host, and the secret proxy for the listed ones. Undefined = the profile's saved proxy settings apply as before.
+ */
+export function agentProxies() {
+  const secret = secretProxy();
+  if (!secret) return undefined;
+  const exit = {
+    type: "notte" as const,
+    ...(config.notte.proxyCountry ? { country: config.notte.proxyCountry as never } : {}),
+    ...(config.notte.proxyCity ? { city: config.notte.proxyCity } : {}),
+  };
+  return [exit, secret];
+}
+
 /** Agent run: same profile, read-only (persist=false), short timeouts. */
 export async function startAgentSession(profileId: string) {
+  const proxies = agentProxies();
   const s = await notte().sessions.start({
     ...base(),
+    ...(proxies ? { proxies } : {}),
     profile: { id: profileId, persist: false },
     idle_timeout_minutes: 5,
     max_duration_minutes: 20,

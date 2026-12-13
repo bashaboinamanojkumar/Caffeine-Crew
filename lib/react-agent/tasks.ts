@@ -23,7 +23,29 @@ function site(target: Target) {
   return { name: "Bay Bank", home: b, register: `${b}/register`, billpay: `${b}/billpay`, activity: `${b}/activity`, host: new URL(b).hostname };
 }
 
-function loginSteps(target: Target) {
+/** Placeholders for a login saved in the user's Notte vault (lib/vault.ts preloadVaultSecrets). Never values. */
+export type SavedLogin = { username?: string; email?: string; password?: string; mfa?: string };
+
+/** Sign in with the vault's login: no question to the human, unless the saved login is refused. */
+function vaultSteps(saved: SavedLogin) {
+  const user = saved.username ?? saved.email;
+  return [
+    `Signing in (whenever the page shows a login form: Username, Password, "Log In", also later in the run if the session expired):`,
+    `- A login for this site is saved in the user's vault. Use it; don't ask the human for credentials.`,
+    user && `- Fill the username field with ${user}.`,
+    saved.password && `- Fill the password field with ${saved.password}, then click "Log In".`,
+    saved.mfa
+      ? `- If it asks for a verification code, fill ${saved.mfa} (a fresh code each time) and click "Verify".`
+      : `- If it asks for a verification code, call ask_user with one field of kind "otp", fill the placeholder, click "Verify".`,
+    `- Type the placeholders exactly as written; they become the real values inside the browser and you never see them.`,
+    `- If the saved login is refused ("could not be verified"), tell the human it looks out of date (they can replace it under the gear icon),`,
+    `  then call ask_user once for a username and a secret password field and sign in with those. After two failures, finish with success=false.`,
+    `- When you see "Accounts Overview" or "Welcome", call save_login, then carry on with the task from where you were.`,
+  ].filter(Boolean).join("\n");
+}
+
+function loginSteps(target: Target, saved?: SavedLogin) {
+  if (saved && (saved.password || saved.username || saved.email)) return vaultSteps(saved);
   const s = site(target);
   return `Signing in (only if the page shows a login form: Username, Password, "Log In"):
 - Call ask_user once with: a choice field "account" (options "I have an account", "Register a new demo account"),
@@ -41,7 +63,8 @@ function loginSteps(target: Target) {
 - When you see "Accounts Overview" or "Welcome", call save_login.`;
 }
 
-export function chatTask(id: ChatTaskId, target: Target = defaultTarget()): ChatTask {
+/** saved = placeholders for a login in the user's vault: the agent signs in (and back in, if the session expires) with it. */
+export function chatTask(id: ChatTaskId, target: Target = defaultTarget(), saved?: SavedLogin): ChatTask {
   const s = site(target);
   const chore = getChore("pay-electric-bill");
   const fence = { allowedHosts: [s.host], blockedUrls: [/\/gym\/bank\/phone/i] };
@@ -50,7 +73,7 @@ export function chatTask(id: ChatTaskId, target: Target = defaultTarget()): Chat
       ...fence,
       title: `Sign in to ${s.name}`,
       startUrl: s.home,
-      task: `Get the human signed in to ${s.name} (${s.home}) and save the login, so later runs start signed in.\n\n${loginSteps(target)}\n\nThen finish with success=true.`,
+      task: `Get the human signed in to ${s.name} (${s.home}) and save the login, so later runs start signed in.\n\n${loginSteps(target, saved)}\n\nThen finish with success=true.`,
     };
   return {
     ...fence,
@@ -61,7 +84,7 @@ export function chatTask(id: ChatTaskId, target: Target = defaultTarget()): Chat
 Payee: Bay Power & Light, 77 Grid St, San Francisco, CA 94107, phone 4155550100, account number 556677.
 Amount: 42.50. Pay from my first account. Never guess credentials.
 
-${loginSteps(target)}
+${loginSteps(target, saved)}
 
 After signing in, open Bill Pay (${s.billpay}) and fill the whole form: payee name, address, city, state, zip, phone,
 account number, verify account (same number), amount, and pick the first "From account #".

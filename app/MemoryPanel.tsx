@@ -1,7 +1,7 @@
 "use client";
 // What the agent remembers (lib/memory.ts), for the user to read and correct: filter by type, add, edit,
 // pin, archive or restore, delete. Each item shows how much of it is left after decay and when the agent
-// last used it. Self-contained: mounted as the "Memory" tab of the settings drawer (app/Settings.tsx).
+// last used it. Self-contained: mounted as the "Memory" tab of the settings drawer (app/settings/tabs.tsx).
 import { useCallback, useEffect, useState } from "react";
 import s from "./memory.module.css";
 

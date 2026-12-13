@@ -1,23 +1,12 @@
-// Settings: the user's logins in their Notte vault, plus which messaging/model keys are configured.
+// Settings: the user's logins in their Notte vault, plus which messaging/model keys are configured (lib/settings.ts).
 // Behind APP_TOKEN like every other route (proxy.ts). Write-only for secrets: nothing here ever returns a
 // password, a 2FA seed or an API key, only whether one is set.
 import { config } from "@/lib/config";
+import { keyStatus } from "@/lib/settings";
 import { listLogins, saveLogin, deleteLogin, PURPOSES, type LoginInput } from "@/lib/vault";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-/** Env-configured keys, as set / mock / missing. Values never leave the server. */
-function channels() {
-  const llmKey = Boolean(process.env.OPENAI_API_KEY || process.env.LLM_API_KEY || process.env.ANTHROPIC_API_KEY);
-  return [
-    { id: "notte", name: "Notte browser + vault", purpose: "browser", status: config.notte.apiKey ? "set" : "missing", note: "NOTTE_API_KEY" },
-    { id: "llm", name: `Model (${config.llm.provider}, ${config.llm.model})`, purpose: "model", status: llmKey ? "set" : "missing", note: "OPENAI_API_KEY / LLM_API_KEY" },
-    { id: "photon", name: "Photon: texts and approvals", purpose: "approvals", status: config.photon.mock ? "mock" : "set", note: "PHOTON_API_KEY" },
-    { id: "primitive", name: "Primitive: email and receipts", purpose: "approvals", status: config.primitive.mock ? "mock" : "set", note: "PRIMITIVE_API_KEY" },
-    { id: "traceroot", name: "traceroot: traces", purpose: "tracing", status: config.traceroot.enabled ? "set" : "missing", note: "TRACEROOT_API_KEY" },
-  ];
-}
 
 /** Our own validation messages are safe to show; anything else (e.g. an API error that might echo a request) is not. */
 function fail(e: unknown, status = 400) {
@@ -27,10 +16,12 @@ function fail(e: unknown, status = 400) {
   return Response.json({ error: safe ? msg : "The Notte vault refused the request. Check the address and try again." }, { status: safe ? status : 502 });
 }
 
-export async function GET() {
-  if (!config.notte.apiKey) return Response.json({ configured: false, purposes: PURPOSES, logins: [], channels: channels() });
+/** ?keys=1: only the server-key status, without a call to the vault. */
+export async function GET(req: Request) {
+  if (new URL(req.url).searchParams.get("keys")) return Response.json({ channels: keyStatus() });
+  if (!config.notte.apiKey) return Response.json({ configured: false, purposes: PURPOSES, logins: [], channels: keyStatus() });
   try {
-    return Response.json({ configured: true, purposes: PURPOSES, logins: await listLogins(), channels: channels() });
+    return Response.json({ configured: true, purposes: PURPOSES, logins: await listLogins(), channels: keyStatus() });
   } catch (e) {
     return fail(e, 502);
   }

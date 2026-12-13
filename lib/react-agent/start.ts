@@ -10,7 +10,7 @@ import type { Browser } from "./browser";
 import { runReactLoop, type Brain, type LoopOptions } from "./loop";
 import { postEvent, registerRun, unregisterRun, onStop, activeRuns } from "./chat";
 import { clearSecrets } from "./secrets";
-import { preloadVaultSecrets, vaultLoginHint } from "../vault";
+import { preloadVaultSecrets } from "../vault";
 import { chatTask, defaultTarget, gymBase, type ChatTaskId, type Target } from "./tasks";
 import { billDebits } from "../gym/bank";
 
@@ -103,9 +103,10 @@ async function execute(run: Run, taskId: ChatTaskId, target: Target, deps: ChatR
 
       const result = await runReactLoop({
         runId: run.id,
-        // A saved login from the user's Notte vault, as placeholders only (lib/vault.ts). None = ask the human as before.
+        // A saved login from the user's Notte vault, as placeholders only (lib/vault.ts): the sign-in steps use it,
+        // including signing back in when the session expires mid-run. None = ask the human as before.
         task: await preloadVaultSecrets(run.id, t.startUrl, run.userId)
-          .then((saved) => (saved ? `${t.task}\n\n${vaultLoginHint(saved)}` : t.task))
+          .then((saved) => (saved ? chatTask(taskId, target, saved).task : t.task))
           .catch((e) => (console.warn("[vault]", e instanceof Error ? e.message : e), t.task)),
         browser,
         brain: deps.brain ?? (await defaultBrain(target)),
