@@ -109,6 +109,8 @@ describe("rewards judge", () => {
     r.addOffer("demo", "kestrel-fuel");
     expect(r.judgeRewards()).toMatchObject({ pass: false, wrong: ["kestrel-fuel"] });
     expect(r.humanClicks()).toBe(36);
+    r.resetRewards(); // back to the seed: the two pre-added offers come back, nothing else
+    expect(r.judgeRewards()).toMatchObject({ alreadyAdded: ["bramble", "quill"], added: [], wrong: [], duplicates: [] });
   });
 });
 
@@ -134,7 +136,6 @@ describe("chat agent: 'add all my card offers'", () => {
       profileId: async () => "local",
       brain: rewardsReplayBrain(),
       learn: false,
-      maxSteps: 120,
       waits: { pollMs: 10, answerTimeoutMs: 5000, approvalWaitMs: 5000 },
     });
     const runId = started.run!.id;

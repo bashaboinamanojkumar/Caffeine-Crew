@@ -114,7 +114,7 @@ export function updateRewards<T>(fn: (db: RewardsDB) => T): T {
   return out;
 }
 /** Back to the seed: two offers already added, nothing else. */
-export const resetRewards = () => updateRewards((db) => Object.assign(db, empty()));
+export const resetRewards = () => updateRewards((db) => void seed(Object.assign(db, empty(), { seeded: false })));
 
 const hash = (s: string) => crypto.createHash("sha256").update(`rewards:${s}`).digest("hex");
 export const checkLogin = (username: string, password: string) =>

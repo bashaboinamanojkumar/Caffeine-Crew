@@ -75,10 +75,10 @@ function offerCard(user: string, o: Offer, page: number, more: boolean) {
 function offersPage(user: string, page: number, more: boolean, flash = "", veil = "") {
   const list = OFFERS.filter((o) => o.page === page && (!o.more || more));
   const hasMore = OFFERS.some((o) => o.page === page && o.more) && !more;
-  const pager = `<div class="pager">${page > 1 ? `<a class="btn ghost" id="prev-page" href="${BASE}/offers?page=${page - 1}">← Previous page</a>` : ""}<span class="muted">Page ${page} of 3</span>${page < 3 ? `<a class="btn ghost" id="next-page" href="${BASE}/offers?page=${page + 1}">Next page →</a>` : ""}</div>`;
+  const pager = `<div class="pager">${page > 1 ? `<a class="btn ghost" role="button" id="prev-page" href="${BASE}/offers?page=${page - 1}">← Previous page</a>` : ""}<span class="muted">Page ${page} of 3</span>${page < 3 ? `<a class="btn ghost" role="button" id="next-page" href="${BASE}/offers?page=${page + 1}">Next page →</a>` : ""}</div>`;
   return `<h1>Your card offers</h1><p class="muted">Card ending ${CARD_LAST4}. Add an offer to your card, then pay with the card to get the money back.</p>
 ${flash ? `<div class="flash" id="flash">${esc(flash)}</div>` : ""}<div class="grid">${list.map((o) => offerCard(user, o, page, more)).join("")}</div>
-${hasMore ? `<p><a class="btn ghost" id="load-more" href="${BASE}/offers?page=${page}&amp;more=1">Load more offers</a></p>` : ""}${pager}${veil}`;
+${hasMore ? `<p><a class="btn ghost" role="button" id="load-more" href="${BASE}/offers?page=${page}&amp;more=1">Load more offers</a></p>` : ""}${pager}${veil}`;
 }
 
 function confirmVeil(o: Offer, page: number, more: boolean) {
@@ -87,7 +87,7 @@ function confirmVeil(o: Offer, page: number, more: boolean) {
   return `<div class="veil"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title"><h2 id="confirm-title">Add this offer to card ending ${CARD_LAST4}?</h2>
 <p><b>${esc(o.merchant)}</b>: ${esc(o.headline)}.</p><p class="muted">${esc(o.terms)}</p>
 <form method="post" action="${BASE}/offers/${o.id}/add"><input type="hidden" name="page" value="${page}">${more ? `<input type="hidden" name="more" value="1">` : ""}
-<button class="btn" id="confirm-add" type="submit">${esc(label)}</button> <a class="btn ghost" id="not-now" href="${back}">Not now</a></form></div></div>`;
+<button class="btn" id="confirm-add" type="submit">${esc(label)}</button> <a class="btn ghost" role="button" id="not-now" href="${back}">Not now</a></form></div></div>`;
 }
 
 async function handle(req: Request, parts: string[]) {

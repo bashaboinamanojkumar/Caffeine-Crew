@@ -42,7 +42,6 @@ async function main() {
       profileId: async () => "local",
       brain,
       learn: false,
-      maxSteps: 150,
       waits: { pollMs: 5, answerTimeoutMs: 10_000, approvalWaitMs: 10_000 },
     }, "gym");
     const runId = started.run!.id;

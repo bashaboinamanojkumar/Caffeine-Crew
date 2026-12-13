@@ -120,7 +120,8 @@ async function execute(run: Run, taskId: ChatTaskId, target: Target, deps: ChatR
         lessons: await recallForRun(run, t.task).catch((e) => (console.warn("[memory]", e instanceof Error ? e.message : e), [])),
         allowedHosts: t.allowedHosts,
         blockedUrls: t.blockedUrls,
-        maxSteps: deps.maxSteps,
+        // ~2 clicks per offer across 3 pages: the offers errand needs more steps than one bill.
+        maxSteps: deps.maxSteps ?? (taskId === "add-offers" ? 90 : undefined),
         waits: deps.waits,
         onLoginSaved: () =>
           update((db) => {

@@ -17,7 +17,7 @@ type ChatState = {
   aspectRatio: string;
 };
 
-const SUGGESTIONS = ["Pay my electric bill", "Register me at the bank", "Stop"];
+const SUGGESTIONS = ["Pay my electric bill", "Add all my card offers", "Register me at the bank", "Stop"];
 const LIVE = new Set(["running", "waiting_approval", "waiting_input"]);
 
 async function postJson(url: string, body: unknown): Promise<{ ok: boolean; data: Record<string, unknown> }> {
@@ -108,7 +108,7 @@ export default function ChatPage() {
         <aside className={s.chat} aria-label="Chat with the agent">
           <div className="bar"><span className="title">Chat</span></div>
           <div className={s.log} aria-live="polite">
-            {state.events.length === 0 && <p className={s.hint}>Try “Pay my electric bill”.</p>}
+            {state.events.length === 0 && <p className={s.hint}>Try “Pay my electric bill” or “Add all my card offers”.</p>}
             {state.events.map((ev) => {
               if (ev.kind === "ask" || ev.kind === "handoff")
                 return (

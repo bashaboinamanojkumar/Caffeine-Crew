@@ -91,6 +91,8 @@ export class HtmlBrowser implements Browser {
     const fields: Field[] = [];
     for (const e of this.elements()) {
       if (e.tag === "input" && e.attrs.type === "hidden") continue;
+      // Same rule as the real DOM scan (PAGE_SCAN): plain links aren't controls, only role=button or a.button.
+      if (e.tag === "a" && e.attrs.role !== "button" && !/\bbutton\b/.test(e.attrs.class ?? "")) continue;
       const selector = this.selectorOf(e);
       if (!selector) continue;
       const button = e.tag === "button" || e.tag === "a" || (e.tag === "input" && e.attrs.type === "submit");
