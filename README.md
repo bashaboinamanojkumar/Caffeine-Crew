@@ -177,6 +177,25 @@ Verified live on Dec 13, 2026, against production APIs:
 
 Written from docs, **not run live**: **Photon** and **Primitive**, which are mocked without keys. Their webhook signature checks are unit tested.
 
+## Chat agent and the Bay Bank gym
+
+`/chat` runs a ReAct agent: it looks at the page (text, form fields and a screenshot), picks one tool, and looks again. When it needs you, a form shows up in the chat: a choice, a login, or a one-time code. Passwords and codes go straight into the site. The agent, the logs and traceroot only ever see a placeholder. CAPTCHAs and "verify you are human" walls are handed to you in the live view; the agent never solves them. Before a payment it shows an approval card with the amount and payee, and the click is blocked if the page no longer matches what you approved. Saying "stop" or "cancel" (in the chat or over Photon) halts the run, denies any pending approval and closes the browser.
+
+**Bay Bank** (`/gym/bank`) is a deterministic practice bank, with fake money, to train and grade the agent on (see [lib/gym/bank.ts](lib/gym/bank.ts)):
+
+- Pages: `/gym/bank` (log in), `/register`, `/otp`, `/phone` (the "texts", which the agent is blocked from), `/overview`, `/billpay`, `/activity`, `/logout`. Field names match ParaBank's.
+- Scenario knobs, on any gym URL: `?otp=1` `?check=1` `?fail=register-500|login-500` `?drop=confirmation`.
+- Graders read `GET /gym/bank/api/ledger` (JSON), or call `billDebits({ payee, amount, owner })` and `createUser()` in-process.
+- It's served without `APP_TOKEN`, so Notte's cloud browser can reach a deployed copy.
+
+```bash
+CHAT_BROWSER=local CHAT_BRAIN=replay APP_URL=http://localhost:3190 npx next dev --webpack --port 3190   # /chat with local Chrome and a rule-based model: no Notte, no LLM
+npx tsx scripts/e2e-gym.ts      # one full pay-bill run in local Chrome: human check, log in, OTP, approval, ledger check
+npx tsx scripts/eval-gym.ts     # traceroot eval over 6 gym scenarios (local: true, nothing uploaded); add --llm for the real model (paid)
+```
+
+`CHAT_TARGET=parabank`, or "… on parabank" in the chat, points the same agent at ParaBank instead.
+
 ## Known limitations
 
 - **IndexedDB isn't saved in profiles.** We checked on Dec 13, 2026: a profile restored cookies and localStorage, but an IndexedDB record written in the same session came back empty. Notte's [profile docs](https://docs.notte.cc/features/sessions/browser-profiles) say the same. Apps that keep auth in IndexedDB (redux-persist/localforage, some Firebase setups) will look logged out on the next run. Workarounds:
