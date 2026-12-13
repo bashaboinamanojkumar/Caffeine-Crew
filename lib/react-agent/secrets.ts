@@ -46,6 +46,18 @@ export function redact<T>(runId: string, value: T): T {
   return walk(value) as T;
 }
 
+/**
+ * Mask every live secret, from any run, in a set of span attributes. Passed to traceroot's
+ * initialize({ redact }) as a second net: the loop already redacts what it records.
+ */
+export function redactAllSecrets<T extends Record<string, unknown>>(attributes: T): T {
+  const secrets = [...store().values()].flatMap((m) => [...m.values()]).filter((s) => s.length > 0).sort((a, b) => b.length - a.length);
+  if (!secrets.length) return attributes;
+  const mask = (v: unknown): unknown =>
+    typeof v === "string" ? secrets.reduce((acc, sec) => acc.split(sec).join(MASK), v) : Array.isArray(v) ? v.map(mask) : v;
+  return Object.fromEntries(Object.entries(attributes).map(([k, v]) => [k, mask(v)])) as T;
+}
+
 /** Forget every secret of a run. Called when the run ends, however it ends. */
 export function clearSecrets(runId: string) {
   store().delete(runId);

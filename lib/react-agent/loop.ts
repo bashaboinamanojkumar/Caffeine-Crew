@@ -22,6 +22,7 @@ import { askInputSchema, askToSurface, handoffSurface, type AskInput } from "./g
 import { postEvent, waitForAnswer, requestStop, isStopRequested, userNotesSince, StopError } from "./chat";
 import { hasPlaceholder, redact, resolveSecrets } from "./secrets";
 import { detectCaptcha, detectSiteError, isPasswordField } from "./detect";
+import { observe as traced, updateCurrentSpan } from "../tracing";
 
 const note = z.string().max(200).optional().describe("One short sentence for the human: what you're doing and why.");
 
@@ -148,6 +149,7 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
   /** Hand the browser to the human and wait for "I'm done". "Stop the run" stops it. */
   async function handOff(title: string, text: string): Promise<"done" | "timeout"> {
     const ev = postEvent({ runId, role: "agent", kind: "handoff", text: title, ui: handoffSurface(`handoff_${Date.now()}`, title, text) });
+    updateCurrentSpan({ metadata: { human: "handoff", title } });
     setStatus(runId, "waiting_input");
     try {
       const a = await waitForAnswer(runId, ev.id, { signal: o.signal, pollMs, timeoutMs: o.waits?.answerTimeoutMs });
@@ -179,10 +181,10 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
       }
       if (++handoffs > (o.maxHandoffs ?? 5)) throw new Error("The page still shows a CAPTCHA after several hand-offs.");
       log("captcha_detected", { url: p.url }, { reason: captcha });
-      const r = await handOff(
+      const r = await traced({ name: "human.captcha_handoff", type: "span", metadata: { url: p.url, reason: captcha } }, () => handOff(
         "Please solve the CAPTCHA",
         `The site is asking to verify a human (${captcha}). I don't solve CAPTCHAs. Please solve it in the live view, then tap “I'm done” and I'll carry on.`,
-      );
+      ));
       if (r === "timeout") throw new Error("Nobody solved the CAPTCHA in time.");
     }
   }
@@ -242,9 +244,11 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
         const { note: _n, ...ask } = input as unknown as AskInput & { note?: string };
         const surface = askToSurface(`ask_${Date.now()}`, hardenAsk(ask));
         const ev = postEvent({ runId, role: "agent", kind: "ask", text: surface.title, ui: surface });
+        updateCurrentSpan({ metadata: { human: "ask", title: surface.title, fields: surface.components.flatMap((c) => ("kind" in c ? [`${c.name}:${c.kind}`] : [])) } });
         setStatus(runId, "waiting_input");
         try {
           const a = await waitForAnswer(runId, ev.id, { signal: o.signal, pollMs, timeoutMs: o.waits?.answerTimeoutMs });
+          updateCurrentSpan({ metadata: { human: "ask", answer: a.action } });
           if (a.action === "submit") return { answered: true, values: a.values };
           return { answered: false, reason: a.action === "timeout" ? "No answer in time." : "The human chose not to answer." };
         } finally {
@@ -273,6 +277,7 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
           if (created?.status === "pending")
             postEvent({ runId, role: "agent", kind: "approval", text: `Approve $${req.amountUsd.toFixed(2)} to ${req.payee}?`, approvalId: created.id });
           const a = await pending;
+          updateCurrentSpan({ metadata: { human: "approval", approvalId: created?.id, status: a.status, decidedBy: a.decidedBy, payee: req.payee, amountUsd: req.amountUsd } });
           checkStop();
           if (a.status !== "approved") postEvent({ runId, role: "system", kind: "status", text: `Payment not approved (${a.status}${a.decidedBy ? `: ${a.decidedBy}` : ""}).` });
           return { approved: a.status === "approved", status: a.status, reason: a.decidedBy };
@@ -298,19 +303,24 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
       if (stale || !page) await observeNow();
       const notes = [...hints.splice(0), ...userNotesSince(runId, seenNotes).map((n) => n.text)];
       const siteError = page ? detectSiteError(page) : undefined;
-      const decision = await brain.decide({ task: o.task, lessons: o.lessons ?? [], turns, page, siteError, notes, step, maxSteps });
+      const decision = await traced(
+        { name: "react.reason", type: "span", metadata: { step, url: page?.url } },
+        () => brain.decide({ task: o.task, lessons: o.lessons ?? [], turns, page, siteError, notes, step, maxSteps }),
+      );
       checkStop();
       const n = typeof decision.input?.note === "string" ? decision.input.note.trim() : "";
       if (n) postEvent({ runId, role: "agent", kind: "text", text: n });
 
       let result: unknown;
-      try {
-        result = await act(decision);
-      } catch (e) {
-        if (e instanceof StopError) throw e;
-        result = { error: e instanceof Error ? e.message : String(e) };
-      }
-      result = redact(runId, result);
+      // One tool span per action. Input is what the model sent (placeholders, never secrets); output is redacted.
+      result = await traced({ name: `tool.${decision.tool}`, type: "tool", metadata: { step } }, async (_input: unknown) => {
+        try {
+          return redact(runId, await act(decision));
+        } catch (e) {
+          if (e instanceof StopError) throw e;
+          return redact(runId, { error: e instanceof Error ? e.message : String(e) });
+        }
+      }, redact(runId, decision.input));
       log(decision.tool, decision.input, result);
       turns.push({ decision, result });
 
@@ -348,7 +358,10 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
     }
     return { outcome: "max_steps", steps: maxSteps };
   } catch (e) {
-    if (e instanceof StopError || isStopRequested(runId)) return { outcome: "stopped", steps: step };
+    if (e instanceof StopError || isStopRequested(runId)) {
+      await traced({ name: "human.stop", type: "span", metadata: { step } }, async () => undefined);
+      return { outcome: "stopped", steps: step };
+    }
     return { outcome: "error", error: redact(runId, e instanceof Error ? e.message : String(e)), steps: step };
   }
 }

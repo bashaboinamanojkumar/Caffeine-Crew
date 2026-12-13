@@ -147,6 +147,8 @@ async function execute(run: Run, taskId: ChatTaskId, target: Target, deps: ChatR
     patch({ status: "failed", error: e instanceof Error ? e.message : String(e) });
   } finally {
     await Promise.resolve(browser?.close()).catch(() => {});
+    // Export this run's spans while its secrets are still known, so traceroot's redact hook can mask them.
+    await flushTraces();
     clearSecrets(run.id);
     unregisterRun(run.id);
     setTimeout(() => screens().delete(run.id), 60_000);

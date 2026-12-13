@@ -5,13 +5,16 @@ import { TraceRoot, observe as trObserve, updateCurrentSpan, updateCurrentTrace,
 import { registerTelemetry } from "ai";
 import { OpenTelemetry } from "@ai-sdk/otel";
 import { config } from "./config";
+import { redactAllSecrets } from "./react-agent/secrets";
 
 let started = false;
 export function initTracing() {
   if (started) return;
   started = true;
   if (!config.traceroot.enabled) return;
-  TraceRoot.initialize({ instrumentModules: {} });
+  // redact: a second net so a password or one-time code typed in the chat never leaves this process,
+  // even if some span recorded it (the chat agent already records only placeholders).
+  TraceRoot.initialize({ instrumentModules: {}, redact: (attributes) => redactAllSecrets(attributes) });
   // AI SDK model calls (prompt, tool calls, tokens, cost) become spans too.
   registerTelemetry(new OpenTelemetry({ usage: true }));
 }

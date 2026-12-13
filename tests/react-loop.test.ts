@@ -451,6 +451,39 @@ describe("the approval gate still holds", () => {
   });
 });
 
+describe("traceroot", () => {
+  it("records a reason span and a tool span per step, human steps, and never a secret", async () => {
+    const spans: Array<{ name?: string; type?: string; metadata?: unknown; args: unknown[] }> = [];
+    const meta: unknown[] = [];
+    vi.doMock("@/lib/tracing", () => ({
+      initTracing: () => {},
+      flushTraces: async () => {},
+      getCurrentTraceId: () => "trace_test",
+      updateCurrentTrace: () => {},
+      updateCurrentSpan: (a: unknown) => meta.push(a),
+      observe: async (opts: { name?: string; type?: string; metadata?: unknown }, fn: (...a: unknown[]) => unknown, ...args: unknown[]) => {
+        spans.push({ ...opts, args });
+        return fn(...args);
+      },
+    }));
+    const m = await load();
+    const bank = new FakeParaBank();
+    bank.users.set("demo-user", PASSWORD);
+    const r = await startRun(m, bank, [...login, { tool: "finish", input: { success: true, summary: "ok" } }], "connect");
+    const stop = human(m, r.runId, () => ({ action: "submit", values: { username: "demo-user", password: PASSWORD } }));
+    await r.done;
+    stop();
+    const names = spans.map((x) => x.name);
+    expect(names[0]).toBe("chat.connect");
+    expect(names.filter((n) => n === "react.reason")).toHaveLength(6);
+    expect(names).toEqual(expect.arrayContaining(["tool.ask_user", "tool.fill", "tool.click", "tool.save_login", "tool.finish"]));
+    expect(meta).toEqual(expect.arrayContaining([expect.objectContaining({ metadata: expect.objectContaining({ human: "ask", answer: "submit" }) })]));
+    expect(JSON.stringify(spans)).not.toContain(PASSWORD);
+    expect(JSON.stringify(meta)).not.toContain(PASSWORD);
+    vi.doUnmock("@/lib/tracing");
+  });
+});
+
 describe("one run at a time", () => {
   it("refuses to start a second run while one is going", async () => {
     const m = await load();

@@ -98,6 +98,16 @@ describe("secrets", () => {
   });
 });
 
+describe("traceroot redact hook", () => {
+  it("masks any live secret in span attributes, and leaves other values alone", async () => {
+    const { redactAllSecrets } = await import("@/lib/react-agent/secrets");
+    putSecret("r9", "x.code", "987654");
+    expect(redactAllSecrets({ "input.value": '{"value":"987654"}', n: 3, list: ["a 987654"] })).toEqual({ "input.value": '{"value":"••••"}', n: 3, list: ["a ••••"] });
+    clearSecrets("r9");
+    expect(redactAllSecrets({ v: "987654" })).toEqual({ v: "987654" });
+  });
+});
+
 describe("chat intents", () => {
   it("stop wins", () => {
     for (const t of ["stop", "STOP the bill payment", "cancel", "don't pay the bill", "abort!", "do not send it"]) expect(isStopIntent(t)).toBe(true);
