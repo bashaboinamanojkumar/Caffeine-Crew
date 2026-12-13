@@ -2,7 +2,7 @@
 
 This covers judging criterion 02, "run the same cases before and after a fix".
 
-**Reproduce:** `npm run eval:offline`. It runs offline, in about 1 second, at no cost.
+**Reproduce:** `./eval.sh both` prints both tables. It runs in Docker with `--network none`, takes about 30 s, and costs nothing. Nothing is needed but Docker. `./eval.sh` alone prints the "after" table.
 
 ## What it runs
 
@@ -87,12 +87,7 @@ The fixes are in code, not in the prompt. We don't trust a lesson to stop a doub
    - `request_approval` adds the human's answer: `trust_approval`, `decidedBy`, and the payee and amount.
    - The eval checks all of these against a recorded trace (`tests/eval-billpay.test.ts`, "the trace shows each trust decision").
 
-To re-run the "before" table:
-
-```bash
-git checkout 9d1ff0e -- lib && npm run eval:offline
-git checkout HEAD -- lib
-```
+To re-run the "before" table, use `./eval.sh before`. It mounts `lib/` from 9d1ff0e (via `git archive`) into the container, read-only.
 
 ## Limits
 

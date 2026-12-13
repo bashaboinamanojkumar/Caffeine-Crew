@@ -1,5 +1,5 @@
 // Offline bill-pay eval: the real runner + trust gate, a scripted model and a fake ParaBank.
-// No Notte, no LLM, no network, no cost.  npm run eval:offline   (prints the before/after table)
+// No Notte, no LLM, no network, no cost. Run it with ./eval.sh (Docker, --network none).
 // Set EVAL_REPORT=<file> to also write the markdown table there.
 import fs from "node:fs";
 import path from "node:path";

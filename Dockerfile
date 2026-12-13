@@ -3,6 +3,7 @@
 # Personal Agents Hackathon boilerplate — one image, three build stages.
 #
 #   runner  the web app (small: Next.js standalone output). Default target: `./run.sh`.
+#   test    source + dependencies only, for `./eval.sh` (offline evals and unit tests, no network)
 #   cli     full dependencies, so `npm run chore|eval|connect|doctor` work in the container
 #           (`docker compose --profile cli run --rm cli npm run chore -- pay-electric-bill`).
 #
@@ -21,6 +22,14 @@ RUN apk add --no-cache libc6-compat
 FROM base AS deps
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
+
+# --- Tests and offline evals (./eval.sh) -------------------------------------------------
+# Source + full dependencies, no Next.js build, no secrets. Run it with --network none.
+FROM base AS test
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+ENV DATA_DIR=/tmp/data
+CMD ["./node_modules/.bin/vitest", "run"]
 
 # --- Build --------------------------------------------------------------------------
 FROM base AS builder

@@ -213,5 +213,5 @@ npx tsx scripts/eval-gym.ts     # traceroot eval over 6 gym scenarios (local: tr
 npm test            # unit: spend limits, approvals (single use, expiry, daily cap), page cross-check, webhook signatures, embed URL
 npm run test:live   # live e2e against Notte production (needs NOTTE_API_KEY + an LLM key; ~3 min; cleans up)
 npm run typecheck
-npm run eval:offline  # bill-pay eval: real runner + trust gate, scripted model, fake ParaBank ledger; before/after in evals/bill-pay/RESULTS.md
+./eval.sh both       # bill-pay eval in Docker (--network none): before vs after the fix, graded on a fake ParaBank ledger. evals/bill-pay/RESULTS.md
 ```

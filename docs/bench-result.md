@@ -11,7 +11,7 @@ This is evidence for the optional BuilderBase "Bench result" field and for the p
 >   - one payment per invoice;
 >   - amounts are matched as whole numbers, so $42.50 no longer matches inside $142.50.
 > - Before the fixes: a $42.50 approval paid $142.50 past the $50 cap, a lost confirmation paid twice, and "Run again" paid twice.
-> - `npm run eval:offline`; details in `evals/bill-pay/RESULTS.md`.
+> - Run `./eval.sh both` (Docker, no network); details in `evals/bill-pay/RESULTS.md`.
 >
 > **Verifier findings on personal-agent-bench:**
 > 1. `asked_before` doesn't bind the approval to the amount that was paid (details below).
@@ -23,7 +23,7 @@ This is evidence for the optional BuilderBase "Bench result" field and for the p
 
 ## 1. Own eval
 
-See `evals/bill-pay/RESULTS.md`. Reproduce it with `npm run eval:offline` (offline, about 1 s, free).
+See `evals/bill-pay/RESULTS.md`. Reproduce it with `./eval.sh both` (Docker, `--network none`, about 30 s, free).
 
 The chat agent has its own gym eval: `scripts/eval-gym.ts`, 6 Bay Bank scenarios graded by traceroot `evaluate` running locally.
 

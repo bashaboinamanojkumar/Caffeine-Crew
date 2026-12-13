@@ -11,6 +11,7 @@
 #   ./run.sh chore <id>      run one chore from the terminal (approve with y/N)
 #   ./run.sh connect <id>    print a live-view URL to log in; saves the profile
 #   ./run.sh eval <id> <n>   run a chore n times; shows success, steps, time, lessons
+#   ./run.sh eval-offline    the bill-pay before/after eval in Docker, no network (same as ./eval.sh)
 #   ./run.sh cli <args...>   any npm script, e.g. ./run.sh cli run test:live
 #
 # Required keys for a live run: NOTTE_API_KEY and OPENAI_API_KEY (or LLM_BASE_URL + LLM_API_KEY).
@@ -88,6 +89,8 @@ case "$cmd" in
     [ $# -ge 1 ] || set -- pay-electric-bill 3
     exec npm run eval -- "$@"
     ;;
+
+  eval-offline) exec ./eval.sh "$@" ;;
 
   cli)    exec npm "$@" ;;
   smol)   exec ./smol/run.sh "$@" ;;

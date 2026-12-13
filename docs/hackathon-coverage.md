@@ -266,13 +266,13 @@ Money tasks stop at a prepared, unpaid order; any payment attempt is blocked and
 
 Demo-critical items come first. Effort: S ≤ 30 min, M ≤ 90 min, L > 90 min.
 
-**Status at 15:25** (the coverage thread, on main):
+**Status at 15:20** (the coverage thread, on main):
 
 | Item | Status | Where |
 |---|---|---|
 | 3 (approval bound at click) | Done for the classic runner. The chat agent already had it. | `ff7b882` |
 | 4 (trust decisions in the trace) | Done, except the trace link in the UI | `c8bac64` |
-| 5 / 6 (before/after and adversarial scorecard) | Done offline: 3/6 → 6/6 (`npm run eval:offline`, `evals/bill-pay/RESULTS.md`). The live counterpart has not been run. | `ff7b882` |
+| 5 / 6 (before/after and adversarial scorecard) | Done offline: 3/6 → 6/6 (`./eval.sh both`, `evals/bill-pay/RESULTS.md`). The live counterpart has not been run. | `ff7b882` |
 | 7 (bench field) | Written: `docs/bench-result.md` | — |
 | 2 (no double pay) | Partly done: one payment per invoice, plus an honest "submitted but not confirmed" message. Transaction-ID capture and reconciliation are still open. | `ff7b882` |
 
