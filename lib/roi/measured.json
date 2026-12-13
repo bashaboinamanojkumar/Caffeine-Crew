@@ -1,0 +1,35 @@
+{
+  "generatedAt": "2026-12-13T23:39:40.783Z",
+  "source": "replay brain through the real chat loop and trust gates, in-process gyms, graded by each gym's own judge (scripts/roi.ts)",
+  "demo": true,
+  "errands": [
+    {
+      "id": "card-offers",
+      "title": "Add my card offers",
+      "gym": "Halcyon Card rewards gym (fictional issuer)",
+      "humanClicks": 36,
+      "agentSteps": 38,
+      "yourTouches": 1,
+      "humanMinutes": 7.2,
+      "yourMinutes": 0.3,
+      "valueUsd": 304,
+      "pass": true,
+      "detail": "17 of 17 wanted offers on the card (15 added, 2 already there), 0 wrong, 0 duplicates; skipped 2 expired and 3 fuel or fee offers"
+    },
+    {
+      "id": "pay-bill",
+      "title": "Pay the electric bill",
+      "gym": "Bay Bank",
+      "humanClicks": 14,
+      "agentSteps": 18,
+      "yourTouches": 2,
+      "humanMinutes": 2.8,
+      "yourMinutes": 0.5,
+      "valueUsd": 0,
+      "onTime": true,
+      "pass": true,
+      "detail": "1 payment of $42.50 in the bank's ledger, 0 duplicates, paid with your approval"
+    }
+  ],
+  "assumptions": "By hand = every browser action the agent took (open a page, fill a field, click), at 12 s each. With the agent = each time it asked you (login, code, approval), at 15 s each. Reading time not counted."
+}

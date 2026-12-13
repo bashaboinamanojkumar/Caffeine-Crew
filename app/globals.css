@@ -56,3 +56,20 @@ li { margin-bottom: 6px; }
   header .muted, .browser .title::before, .browser .title::after { display: none; }
   .bar { font-size: 12px; }
 }
+/* ROI section (app/Roi.tsx) */
+.roi-wrap { display: block; padding-top: 0; }
+.roi { border: 2px solid; background: var(--paper); border-radius: 5px; overflow: hidden; box-shadow: 4px 4px var(--ink); }
+.roi-body { padding: 20px; display: grid; gap: 16px; }
+.roi-head { flex-wrap: wrap; justify-content: flex-start; }
+.tag { font: 12px/1.5 ui-monospace, monospace; background: #fff4c8; border: 1px solid; border-radius: 3px; padding: 2px 8px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.tile { border: 2px solid; border-radius: 4px; background: white; padding: 12px 14px; display: grid; gap: 2px; box-shadow: 2px 2px var(--ink); }
+.tile strong { font-size: 26px; letter-spacing: -.04em; line-height: 1.1; }
+.tile span { color: var(--muted); font-size: 13px; }
+.scroll { overflow-x: auto; }
+.roi table { width: 100%; border-collapse: collapse; font-size: 14px; background: white; border: 1px solid #adadb4; }
+.roi th, .roi td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid #dcdcdf; }
+.roi th { background: #eeeeec; font: bold 12px/1.4 ui-monospace, monospace; }
+.roi .muted { font-size: 12px; }
+.fail { color: #a32411; }
+.small { font-size: 13px; }

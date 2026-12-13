@@ -1,6 +1,7 @@
 "use client";
 import { Viewer } from "./Viewer";
 import { SettingsButton } from "./Settings";
+import { Roi } from "./Roi";
 import { useCallback, useEffect, useState } from "react";
 
 type Chore = { id: string; title: string; loginUrl: string };
@@ -196,6 +197,7 @@ export default function Home() {
           </section>}
         </aside>
       </div>
+      <div className="workspace roi-wrap"><Roi /></div>
     </main>
   );
 }
