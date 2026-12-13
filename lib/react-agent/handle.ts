@@ -45,7 +45,7 @@ export async function handleChatText(text: string, by = "web", deps?: ChatRunDep
   if (active) return say(active.kind === "chat" ? "Got it, passing that to the agent." : "A run is going. Say stop to end it.");
 
   const task = taskForText(msg);
-  if (!task) return say('I can pay the electric bill, or sign you in or register you at the bank (Bay Bank, our practice bank; add "on parabank" for ParaBank). Try "pay my electric bill" or "register me".', undefined);
+  if (!task) return say('I can pay the electric bill, add your card offers (Halcyon Card, our practice card site), or sign you in or register you at the bank (Bay Bank, our practice bank; add "on parabank" for ParaBank). Try "pay my electric bill", "add all my card offers" or "register me".', undefined);
   const started = startChatRun(task.id, deps, task.target);
   if (!started.run) return say(started.reason ?? "Couldn't start.", undefined);
   return { reply: "On it.", runId: started.run.id };

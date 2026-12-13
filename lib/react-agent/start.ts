@@ -12,6 +12,7 @@ import { postEvent, registerRun, unregisterRun, onStop, activeRuns } from "./cha
 import { clearSecrets } from "./secrets";
 import { preloadVaultSecrets } from "../vault";
 import { chatTask, defaultTarget, gymBase, type ChatTaskId, type Target } from "./tasks";
+import { judgeRewards } from "../gym/rewards";
 import { billDebits } from "../gym/bank";
 
 export type ChatRunDeps = {
@@ -42,7 +43,11 @@ async function defaultOpenBrowser(profileId: string, runId: string) {
 const g = globalThis as typeof globalThis & { __reactAgentScreens?: Map<string, { lastScreenshot?: Buffer }> };
 export const screens = () => (g.__reactAgentScreens ??= new Map());
 
-async function defaultBrain(target: Target) {
+async function defaultBrain(target: Target, taskId: ChatTaskId = "pay-bill") {
+  if (process.env.CHAT_BRAIN === "replay" && taskId === "add-offers") {
+    const { rewardsReplayBrain } = await import("./rewards-brain");
+    return rewardsReplayBrain();
+  }
   // Rehearsal without model calls: a rule-based stand-in that only knows Bay Bank.
   if (process.env.CHAT_BRAIN === "replay" && target === "gym") {
     const { replayBrain } = await import("./replay-brain");
@@ -66,7 +71,7 @@ export function startChatRun(
     id: id("run"),
     userId,
     kind: "chat",
-    choreId: taskId === "pay-bill" ? "pay-electric-bill" : "parabank-connect",
+    choreId: taskId === "pay-bill" ? "pay-electric-bill" : taskId === "add-offers" ? "add-card-offers" : "parabank-connect",
     status: "running",
     steps: [],
     startedAt: now(),
@@ -109,7 +114,7 @@ async function execute(run: Run, taskId: ChatTaskId, target: Target, deps: ChatR
           .then((saved) => (saved ? chatTask(taskId, target, saved).task : t.task))
           .catch((e) => (console.warn("[vault]", e instanceof Error ? e.message : e), t.task)),
         browser,
-        brain: deps.brain ?? (await defaultBrain(target)),
+        brain: deps.brain ?? (await defaultBrain(target, taskId)),
         signal,
         // Top memories of each type (how-to, facts, past runs) for this chore. See lib/memory.ts.
         lessons: await recallForRun(run, t.task).catch((e) => (console.warn("[memory]", e instanceof Error ? e.message : e), [])),
@@ -137,7 +142,15 @@ async function execute(run: Run, taskId: ChatTaskId, target: Target, deps: ChatR
       // matching debit since the run started. Elsewhere, ask the final page.
       let verified = result.finished!.success;
       const ownGym = target === "gym" && !process.env.GYM_URL;
-      if (verified && t.successCheck && ownGym) {
+      let judged = "";
+      if (taskId === "add-offers") {
+        if (!process.env.REWARDS_GYM_URL && !process.env.GYM_URL) {
+          // The rewards gym grades from its own enrollments: every wanted offer on the card, nothing wrong, no doubles.
+          const v = judgeRewards(undefined, run.startedAt);
+          verified = verified && v.pass;
+          judged = ` Judge: ${v.expected.length - v.missed.length}/${v.expected.length} wanted offers on the card, ${v.wrong.length} wrong, ${v.duplicates.length} duplicates, $${v.valueUsd} unlocked.`;
+        }
+      } else if (verified && t.successCheck && ownGym) {
         verified = billDebits({ payee: "Bay Power & Light", amount: 42.5 }).filter((d) => d.at >= run.startedAt).length === 1;
       } else if (verified && t.successCheck) {
         verified = await (deps.verify ?? (async (sid, q) => (await notte().sessions.check(sid, { question: q })).probability >= 0.5))(opened.sessionId, t.successCheck).catch(
@@ -146,7 +159,7 @@ async function execute(run: Run, taskId: ChatTaskId, target: Target, deps: ChatR
       }
       patch({
         status: verified ? "succeeded" : "failed",
-        summary: result.finished!.summary,
+        summary: result.finished!.summary + judged,
         error: result.finished!.success && !verified ? "The agent said it was done, but the page check didn't confirm it." : undefined,
       });
     });
