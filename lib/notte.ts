@@ -51,7 +51,9 @@ export async function ensureProfile(userId = "me"): Promise<string> {
 const base = () => ({
   viewport_width: config.notte.viewport.width,
   viewport_height: config.notte.viewport.height,
-  solve_captchas: true,
+  // Never solve or bypass CAPTCHAs for the user, not even through Notte's solver. The agent detects them
+  // and hands the live view to the human (lib/react-agent/detect.ts).
+  solve_captchas: false,
 });
 
 /**

@@ -12,7 +12,13 @@ export type Run = {
   id: string;
   userId: string;
   choreId: string;
-  status: "running" | "waiting_approval" | "succeeded" | "failed";
+  status: "running" | "waiting_approval" | "waiting_input" | "succeeded" | "failed";
+  /** "chat" = the ReAct chat agent (lib/react-agent). Unset = the classic one-shot runner. */
+  kind?: "chat";
+  /** Someone said stop. The loop halts at its next check, or at once if it is waiting on a human. */
+  stopRequested?: boolean;
+  /** The run ended because of a stop request (status is "failed"). */
+  stopped?: boolean;
   sessionId?: string;
   viewerUrl?: string;
   traceId?: string;
@@ -36,6 +42,23 @@ export type Approval = {
   used?: boolean;
 };
 export type Lesson = { choreId: string; text: string; fromRunId: string; at: string };
+/**
+ * One entry in the chat with the ReAct agent (app/chat). Never holds a password or one-time code:
+ * secret answers are stored as "••••" and the real values stay in memory (lib/react-agent/secrets.ts).
+ */
+export type ChatEvent = {
+  id: string;
+  runId?: string;
+  at: string;
+  role: "user" | "agent" | "system";
+  kind: "text" | "ask" | "handoff" | "approval" | "status";
+  text: string;
+  /** Generative UI for ask/handoff (see lib/react-agent/genui.ts). */
+  ui?: import("./react-agent/genui").Surface;
+  approvalId?: string;
+  /** Set once the human answered an ask or handoff. Secret values are masked. */
+  answer?: { at: string; by: string; action: "submit" | "done" | "cancel"; values?: Record<string, string> };
+};
 /** Every message in or out of Photon / Primitive (or their mocks), so the UI can show the conversation. */
 export type Message = { id: string; channel: "photon" | "email" | "console"; direction: "in" | "out"; text: string; from?: string; at: string; mocked?: boolean };
 type DB = {
@@ -45,11 +68,12 @@ type DB = {
   approvals: Approval[];
   lessons: Lesson[];
   messages: Message[];
+  chat: ChatEvent[];
   /** Where to send Photon updates. Captured from the first inbound message. */
   photonSpace?: { spaceId: string; senderId?: string };
 };
 
-const empty = (): DB => ({ users: [], sites: [], runs: [], approvals: [], lessons: [], messages: [] });
+const empty = (): DB => ({ users: [], sites: [], runs: [], approvals: [], lessons: [], messages: [], chat: [] });
 const file = () => path.resolve(config.dataDir, "db.json");
 
 export function read(): DB {

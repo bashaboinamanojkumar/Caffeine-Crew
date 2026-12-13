@@ -4,8 +4,15 @@ import { chores } from "./agent/chores";
 import { decide } from "./trust/approvals";
 import { parseApprovalReply } from "./adapters/webhooks";
 import { startRunInBackground } from "./runner";
+import { isStopIntent } from "./react-agent/chat";
+import { stopAll } from "./react-agent/handle";
 
 export async function handleInboundText(text: string, by: string): Promise<string> {
+  // "stop", "cancel", "STOP the bill payment", "don't pay": halt whatever is running. Never start a run.
+  if (isStopIntent(text)) {
+    const n = await stopAll(by);
+    return n ? "Stopped. Pending approvals are denied and the browser is closed." : "Nothing is running.";
+  }
   const reply = parseApprovalReply(text);
   if (reply) {
     const pending = read().approvals.filter((a) => a.status === "pending");

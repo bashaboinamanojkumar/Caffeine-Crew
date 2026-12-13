@@ -1,0 +1,321 @@
+// The ReAct loop: observe -> reason -> act (one tool) -> observe ... until finish, stop or the step cap.
+//
+// Like a person using a browser with a friend on chat: look at the page (screenshot + fields), decide one
+// thing to do, do it, look again. When the agent needs something only the human has (a password, a one-time
+// code, a decision) it asks in the chat with a small form and waits. When the page is a CAPTCHA or bot
+// check, the loop itself hands the browser to the human and waits; the model never gets to try.
+//
+// The model and the browser are injected (Brain, Browser), so the whole loop runs offline in tests.
+// Trust rules are enforced here in code, not in the prompt:
+// - commit clicks (Pay, Send, Submit...) need an approved, unused approval, and the page must still show
+//   the approved payee and amount at click time;
+// - password fields only accept a secret placeholder from ask_user, never a value the model typed;
+// - goto stays on the allowed hosts;
+// - "stop" in the chat halts the loop, even while it waits on a human or an approval.
+import { z } from "zod";
+import { read, update, now } from "../store";
+import { isSensitiveLabel, pageMismatch } from "../trust/policy";
+import { consumeApproval, requestApproval } from "../trust/approvals";
+import { config } from "../config";
+import type { Browser, PageState } from "./browser";
+import { askInputSchema, askToSurface, handoffSurface, type AskInput } from "./genui";
+import { postEvent, waitForAnswer, requestStop, isStopRequested, userNotesSince, StopError } from "./chat";
+import { hasPlaceholder, redact, resolveSecrets } from "./secrets";
+import { detectCaptcha, detectSiteError, isPasswordField } from "./detect";
+
+const note = z.string().max(200).optional().describe("One short sentence for the human: what you're doing and why.");
+
+/** Tool inputs. The LLM brain turns these into tool definitions; the loop validates every call with them. */
+export const toolSchemas = {
+  observe: z.object({ note }),
+  goto: z.object({ url: z.string().url(), note }),
+  fill: z.object({ target: z.string().min(1), value: z.string(), note }),
+  select: z.object({ target: z.string().min(1), option: z.string(), note }),
+  click: z.object({ target: z.string().min(1), note }),
+  ask_user: askInputSchema.extend({ note }),
+  handoff: z.object({ title: z.string().max(80), reason: z.string().max(300), note }),
+  request_approval: z.object({
+    action: z.string().describe("e.g. 'bill payment'"),
+    payee: z.string(),
+    amountUsd: z.number(),
+    reason: z.string().describe("One line the human will read."),
+    note,
+  }),
+  save_login: z.object({ note }),
+  finish: z.object({ success: z.boolean(), summary: z.string(), note }),
+} as const;
+export type ToolName = keyof typeof toolSchemas;
+
+export const toolDescriptions: Record<ToolName, string> = {
+  observe: "Look at the page again: URL, text, form fields (CSS selectors) and a screenshot.",
+  goto: "Open a URL (only on the site of this chore).",
+  fill: "Type into an input. target = selector from the latest observation. For passwords and codes, use the {{secret:...}} placeholder ask_user gave you.",
+  select: "Pick a dropdown option by its visible text.",
+  click: "Click an element. Pay/Send/Submit buttons need an approved request_approval first.",
+  ask_user:
+    "Ask the human for information only they have (username, password, one-time code, a choice). Shows a form in the chat and waits. Secret and OTP answers come back as placeholders.",
+  handoff: "Ask the human to do something themselves in the live browser view (e.g. a step you must not do), then wait until they say done.",
+  request_approval: "Ask the human to approve a payment BEFORE clicking its button. Hard spending limits apply. Blocks until they answer.",
+  save_login: "Save the browser's current login to the user's profile, right after a successful log in or registration.",
+  finish: "End the run with an honest summary. success=true only if the page confirms the task is done.",
+};
+
+export type Decision = { tool: string; input: Record<string, unknown> };
+export type Turn = { decision: Decision; result: unknown };
+export type BrainContext = { task: string; lessons: string[]; turns: Turn[]; page?: PageState; siteError?: string; notes: string[]; step: number; maxSteps: number };
+export interface Brain {
+  decide(ctx: BrainContext): Promise<Decision>;
+}
+
+export type LoopOptions = {
+  runId: string;
+  task: string;
+  browser: Browser;
+  brain: Brain;
+  signal?: AbortSignal;
+  lessons?: string[];
+  /** Hosts goto may open, e.g. ["parabank.parasoft.com"]. Empty = any. */
+  allowedHosts?: string[];
+  maxSteps?: number;
+  /** How many times to hand a CAPTCHA to the human before giving up. */
+  maxHandoffs?: number;
+  waits?: { pollMs?: number; answerTimeoutMs?: number; approvalWaitMs?: number };
+  onLoginSaved?: () => void;
+};
+export type LoopResult = { outcome: "finished" | "stopped" | "max_steps" | "error"; finished?: { success: boolean; summary: string }; error?: string; steps: number };
+
+const FORCE_SECRET = /(pass(word|code|phrase)?|\bpin\b|secret|cvv|cvc)/i;
+const FORCE_OTP = /(otp|one[- ]?time|verification code|security code|2fa|mfa|sms code|auth(entication)? code)/i;
+
+/** The model may forget to mark a password as secret. We don't rely on it remembering. */
+export function hardenAsk(input: AskInput): AskInput {
+  return {
+    ...input,
+    fields: input.fields.map((f) => {
+      if (f.kind === "secret" || f.kind === "otp" || f.kind === "choice") return f;
+      const text = `${f.name} ${f.label}`;
+      if (FORCE_OTP.test(text)) return { ...f, kind: "otp" as const };
+      if (FORCE_SECRET.test(text)) return { ...f, kind: "secret" as const };
+      return f;
+    }),
+  };
+}
+
+const hostAllowed = (url: string, hosts: string[]) => {
+  if (!hosts.length) return true;
+  try {
+    const h = new URL(url).hostname.toLowerCase();
+    return hosts.some((a) => h === a.toLowerCase() || h.endsWith(`.${a.toLowerCase()}`));
+  } catch {
+    return false;
+  }
+};
+
+function setStatus(runId: string, status: "running" | "waiting_approval" | "waiting_input") {
+  update((db) => {
+    const r = db.runs.find((x) => x.id === runId);
+    if (r && !["succeeded", "failed"].includes(r.status)) r.status = status;
+  });
+}
+
+export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
+  const { runId, browser, brain } = o;
+  const maxSteps = o.maxSteps ?? 40;
+  const pollMs = o.waits?.pollMs ?? 500;
+  const turns: Turn[] = [];
+  const seenNotes = new Set<string>();
+  let page: PageState | undefined;
+  let stale = true;
+  let handoffs = 0;
+  const reportedErrors = new Set<string>();
+  let step = 0;
+
+  const checkStop = () => {
+    if (o.signal?.aborted || isStopRequested(runId)) throw new StopError();
+  };
+  const log = (tool: string, input: unknown, output: unknown) => {
+    const blocked = typeof output === "object" && output !== null && "blocked" in output;
+    update((db) => {
+      db.runs.find((r) => r.id === runId)?.steps.push({ at: now(), tool, input: redact(runId, input), output: redact(runId, output), ...(blocked ? { blocked } : {}) });
+    });
+  };
+
+  /** Hand the browser to the human and wait for "I'm done". "Stop the run" stops it. */
+  async function handOff(title: string, text: string): Promise<"done" | "timeout"> {
+    const ev = postEvent({ runId, role: "agent", kind: "handoff", text: title, ui: handoffSurface(`handoff_${Date.now()}`, title, text) });
+    setStatus(runId, "waiting_input");
+    try {
+      const a = await waitForAnswer(runId, ev.id, { signal: o.signal, pollMs, timeoutMs: o.waits?.answerTimeoutMs });
+      if (a.action === "cancel") {
+        await requestStop(runId, "chat");
+        throw new StopError();
+      }
+      return a.action === "done" ? "done" : "timeout";
+    } finally {
+      setStatus(runId, "running");
+    }
+  }
+
+  /** Look at the page. A CAPTCHA goes straight to the human; the model never sees it as something to solve. */
+  async function observeNow(): Promise<PageState> {
+    for (;;) {
+      checkStop();
+      const p = redact(runId, await browser.observe());
+      const captcha = detectCaptcha(p);
+      if (!captcha) {
+        page = p;
+        stale = false;
+        const err = detectSiteError(p);
+        if (err && !reportedErrors.has(p.url)) {
+          reportedErrors.add(p.url);
+          postEvent({ runId, role: "agent", kind: "text", text: `The site shows an error page ("${err}") at ${p.url}. That's the site's own server, not this app. I'll try once more, then tell you.` });
+        }
+        return p;
+      }
+      if (++handoffs > (o.maxHandoffs ?? 5)) throw new Error("The page still shows a CAPTCHA after several hand-offs.");
+      log("captcha_detected", { url: p.url }, { reason: captcha });
+      const r = await handOff(
+        "Please solve the CAPTCHA",
+        `The site is asking to verify a human (${captcha}). I don't solve CAPTCHAs. Please solve it in the live view, then tap “I'm done” and I'll carry on.`,
+      );
+      if (r === "timeout") throw new Error("Nobody solved the CAPTCHA in time.");
+    }
+  }
+
+  async function gateClick(target: string) {
+    const label = await browser.labelFor(target);
+    if (label === undefined) return { blocked: true, message: `No element matches "${target}". Use a selector exactly as listed in the latest observation.` };
+    if (!isSensitiveLabel(label)) return undefined;
+    const approval = read().approvals.find((a) => a.runId === runId && a.status === "approved" && !a.used);
+    if (!approval)
+      return { blocked: true, message: `"${label}" commits a payment or an irreversible change. Call request_approval first, then click it again.` };
+    // The approval is for one payee and one amount. If the page changed since, it doesn't cover this click.
+    const mismatch = pageMismatch(await browser.pageText(), approval.payee, approval.amountUsd);
+    if (mismatch) return { blocked: true, message: `The page no longer matches what was approved ($${approval.amountUsd.toFixed(2)} to ${approval.payee}): ${mismatch}` };
+    if (!consumeApproval(runId)) return { blocked: true, message: "The approval was already used." };
+    return undefined;
+  }
+
+  async function act(d: Decision): Promise<unknown> {
+    const name = d.tool as ToolName;
+    const schema = toolSchemas[name];
+    if (!schema) return { error: `Unknown tool "${d.tool}". Use one of: ${Object.keys(toolSchemas).join(", ")}.` };
+    const parsed = schema.safeParse(d.input);
+    if (!parsed.success) return { error: `Bad input for ${name}: ${parsed.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}` };
+    const input = parsed.data as Record<string, unknown>;
+
+    switch (name) {
+      case "observe": {
+        const p = await observeNow();
+        return { url: p.url, title: p.title };
+      }
+      case "goto": {
+        const url = input.url as string;
+        if (!hostAllowed(url, o.allowedHosts ?? [])) return { blocked: true, message: `Only ${o.allowedHosts!.join(", ")} is allowed in this chore.` };
+        stale = true;
+        return await browser.goto(url);
+      }
+      case "fill": {
+        const { target, value } = input as { target: string; value: string };
+        if (isPasswordField(await browser.inputTypeFor(target)) && !hasPlaceholder(value))
+          return { blocked: true, message: "Passwords only come from the human. Call ask_user with a secret field and fill the placeholder it returns." };
+        return redact(runId, await browser.fill(target, resolveSecrets(runId, value)));
+      }
+      case "select": {
+        const { target, option } = input as { target: string; option: string };
+        return await browser.select(target, option);
+      }
+      case "click": {
+        const target = input.target as string;
+        const blocked = await gateClick(target);
+        if (blocked) return blocked;
+        stale = true;
+        return await browser.click(target);
+      }
+      case "ask_user": {
+        const { note: _n, ...ask } = input as unknown as AskInput & { note?: string };
+        const surface = askToSurface(`ask_${Date.now()}`, hardenAsk(ask));
+        const ev = postEvent({ runId, role: "agent", kind: "ask", text: surface.title, ui: surface });
+        setStatus(runId, "waiting_input");
+        try {
+          const a = await waitForAnswer(runId, ev.id, { signal: o.signal, pollMs, timeoutMs: o.waits?.answerTimeoutMs });
+          if (a.action === "submit") return { answered: true, values: a.values };
+          return { answered: false, reason: a.action === "timeout" ? "No answer in time." : "The human chose not to answer." };
+        } finally {
+          setStatus(runId, "running");
+        }
+      }
+      case "handoff": {
+        const { title, reason } = input as { title: string; reason: string };
+        const r = await handOff(title, reason);
+        stale = true;
+        return { done: r === "done" };
+      }
+      case "request_approval": {
+        const req = input as { action: string; payee: string; amountUsd: number; reason: string };
+        const mismatch = pageMismatch(await browser.pageText(), req.payee, req.amountUsd);
+        if (mismatch) return { approved: false, status: "denied", reason: `${mismatch} Fix the form first.` };
+        const before = new Set(read().approvals.map((a) => a.id));
+        setStatus(runId, "waiting_approval");
+        try {
+          // requestApproval stores the approval synchronously, before its first await, so the card can show at once.
+          const pending = requestApproval(
+            { runId, action: req.action, payee: req.payee, amountUsd: req.amountUsd, reason: req.reason },
+            { waitMs: o.waits?.approvalWaitMs ?? config.trust.approvalTimeoutSec * 1000, pollMs },
+          );
+          const created = read().approvals.find((a) => a.runId === runId && !before.has(a.id));
+          if (created?.status === "pending")
+            postEvent({ runId, role: "agent", kind: "approval", text: `Approve $${req.amountUsd.toFixed(2)} to ${req.payee}?`, approvalId: created.id });
+          const a = await pending;
+          checkStop();
+          if (a.status !== "approved") postEvent({ runId, role: "system", kind: "status", text: `Payment not approved (${a.status}${a.decidedBy ? `: ${a.decidedBy}` : ""}).` });
+          return { approved: a.status === "approved", status: a.status, reason: a.decidedBy };
+        } finally {
+          setStatus(runId, "running");
+        }
+      }
+      case "save_login": {
+        if (!browser.saveLogin) return { success: false, message: "This browser can't save logins." };
+        await browser.saveLogin();
+        o.onLoginSaved?.();
+        postEvent({ runId, role: "system", kind: "status", text: "Login saved to your browser profile. Next runs start signed in." });
+        return { success: true };
+      }
+      case "finish":
+        return { ok: true };
+    }
+  }
+
+  try {
+    for (step = 1; step <= maxSteps; step++) {
+      checkStop();
+      if (stale || !page) await observeNow();
+      const notes = userNotesSince(runId, seenNotes).map((n) => n.text);
+      const siteError = page ? detectSiteError(page) : undefined;
+      const decision = await brain.decide({ task: o.task, lessons: o.lessons ?? [], turns, page, siteError, notes, step, maxSteps });
+      checkStop();
+      const n = typeof decision.input?.note === "string" ? decision.input.note.trim() : "";
+      if (n) postEvent({ runId, role: "agent", kind: "text", text: n });
+
+      let result: unknown;
+      try {
+        result = await act(decision);
+      } catch (e) {
+        if (e instanceof StopError) throw e;
+        result = { error: e instanceof Error ? e.message : String(e) };
+      }
+      result = redact(runId, result);
+      log(decision.tool, decision.input, result);
+      turns.push({ decision, result });
+
+      if (decision.tool === "finish" && !(result as { error?: string })?.error) {
+        const f = toolSchemas.finish.parse(decision.input);
+        return { outcome: "finished", finished: { success: f.success, summary: f.summary }, steps: step };
+      }
+    }
+    return { outcome: "max_steps", steps: maxSteps };
+  } catch (e) {
+    if (e instanceof StopError || isStopRequested(runId)) return { outcome: "stopped", steps: step };
+    return { outcome: "error", error: redact(runId, e instanceof Error ? e.message : String(e)), steps: step };
+  }
+}

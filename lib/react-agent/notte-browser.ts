@@ -1,0 +1,148 @@
+// Browser for the ReAct loop, over a Notte session's page API (observe, scrape, execute).
+// Written against notte-sdk 1.10 types; the screenshot and saveProfile paths still need one live run to confirm.
+import { notte, stopSession } from "../notte";
+import type { ActionResult, Browser, Field, PageState } from "./browser";
+
+// Form controls and bot-check markers straight from the DOM. Like LIST_FIELDS in lib/agent/tools.ts,
+// plus the input type (so the loop knows a password field) and CAPTCHA frames.
+export const PAGE_SCAN = `(() => {
+  const path = (e) => { const p = []; for (; e && e.nodeType === 1 && e !== document.body; e = e.parentElement) {
+    let i = 1, s = e; while ((s = s.previousElementSibling)) if (s.tagName === e.tagName) i++;
+    p.unshift(e.tagName.toLowerCase() + ':nth-of-type(' + i + ')'); } return 'body > ' + p.join(' > '); };
+  const q = (v) => JSON.stringify(String(v));
+  const visible = (e) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && getComputedStyle(e).visibility !== 'hidden'; };
+  const fields = [...document.querySelectorAll('input:not([type=hidden]),select,textarea,button,[role=button],a.button,input[type=submit]')]
+    .filter((e) => e.getClientRects().length).slice(0, 80).map((e) => {
+      const tag = e.tagName.toLowerCase(), type = (e.getAttribute('type') || (tag === 'input' ? 'text' : '')).toLowerCase();
+      const isBtn = tag === 'button' || type === 'button' || type === 'submit' || e.getAttribute('role') === 'button' || tag === 'a';
+      const selector = e.id ? '#' + CSS.escape(e.id) : e.name ? tag + '[name=' + q(e.name) + ']' : isBtn && e.value ? tag + '[value=' + q(e.value) + ']' : path(e);
+      const label = (e.getAttribute('aria-label') || (e.labels && e.labels[0] && e.labels[0].innerText) || e.placeholder
+        || (isBtn ? e.value || e.innerText : '') || (e.closest('tr,li,p,div') || e).innerText.split('\\n')[0] || e.name || '').trim();
+      const value = tag === 'select' ? 'options: ' + [...e.options].map((o) => o.text).slice(0, 8).join(' | ') : type === 'password' ? '' : String(e.value || '');
+      return { selector, kind: isBtn ? 'button' : tag === 'select' ? 'select' : 'input', inputType: isBtn ? undefined : type, label: label.slice(0, 80), value: value.slice(0, 60) };
+    });
+  const checks = [
+    ['iframe[src*="recaptcha"][src*="bframe"]', 'reCAPTCHA challenge'], ['.g-recaptcha', 'reCAPTCHA'],
+    ['iframe[src*="hcaptcha"]', 'hCaptcha'], ['.h-captcha', 'hCaptcha'],
+    ['iframe[src*="challenges.cloudflare.com"]', 'Cloudflare Turnstile'], ['.cf-turnstile', 'Cloudflare Turnstile'],
+    ['#challenge-form', 'Cloudflare challenge'], ['#challenge-stage', 'Cloudflare challenge'],
+    ['iframe[src*="arkoselabs"]', 'Arkose'], ['iframe[src*="funcaptcha"]', 'Arkose'],
+    ['#px-captcha', 'PerimeterX'], ['iframe[src*="captcha-delivery.com"]', 'DataDome'],
+  ];
+  const markers = [];
+  for (const [s, name] of checks) { const e = document.querySelector(s); if (e && visible(e) && !markers.includes(name)) markers.push(name); }
+  return { fields, markers };
+})()`;
+
+const PAGE_TEXT = `(() => document.body.innerText + "\\n" + [...document.querySelectorAll("input,select,textarea")].map((e) => e.tagName === "SELECT" ? e.options[e.selectedIndex]?.text : (e.type === "password" ? "" : e.value)).join("\\n"))()`;
+
+const isNotteId = (ref: string) => /^[A-Z]{1,2}\d+$/.test(ref);
+const target = (ref: string) => (isNotteId(ref) ? { id: ref } : { selector: ref });
+const truncate = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}\n...[truncated]` : s);
+const jsData = (r: { data?: unknown } | undefined) => (r?.data as { markdown?: string } | undefined)?.markdown;
+
+async function toBase64(raw: unknown): Promise<string | undefined> {
+  if (!raw) return undefined;
+  if (typeof raw === "string") return raw.replace(/^data:image\/\w+;base64,/, "");
+  if (typeof Blob !== "undefined" && raw instanceof Blob) return Buffer.from(await raw.arrayBuffer()).toString("base64");
+  if (raw instanceof ArrayBuffer || ArrayBuffer.isView(raw)) return Buffer.from(raw as ArrayBuffer).toString("base64");
+  return undefined;
+}
+
+export class NotteBrowser implements Browser {
+  private known = new Map<string, { label: string; inputType?: string }>();
+  constructor(readonly sessionId: string) {}
+
+  private get n() {
+    return notte().sessions;
+  }
+
+  async observe(): Promise<PageState> {
+    // Sequential on purpose: two page operations at once on one session can step on each other.
+    const obs = await this.n.observe(this.sessionId, {});
+    const scan = await this.n.execute(this.sessionId, { type: "evaluate_js", code: PAGE_SCAN }).catch(() => undefined);
+    const scraped = await this.n.scrape(this.sessionId, {}).catch(() => undefined);
+    let fields: Field[] = [];
+    let captchaMarkers: string[] = [];
+    try {
+      // evaluate_js hands back the result as JSON (sometimes JSON inside a JSON string).
+      let parsed: unknown = JSON.parse(String(jsData(scan) ?? "{}"));
+      if (typeof parsed === "string") parsed = JSON.parse(parsed);
+      const p = parsed as { fields?: Field[]; markers?: string[] };
+      fields = p.fields ?? [];
+      captchaMarkers = p.markers ?? [];
+    } catch {}
+    this.known.clear();
+    const elements: string[] = [];
+    for (const a of (obs.space?.interaction_actions ?? []) as Array<Record<string, string>>) {
+      const label = (a.text_label || a.accessible_name || a.description || "").replace(/\s+/g, " ").slice(0, 120);
+      this.known.set(a.id, { label });
+      if (elements.length < 60) elements.push(`${a.id} | ${a.type} | ${label}`);
+    }
+    for (const f of fields) this.known.set(f.selector, { label: f.label, inputType: f.inputType });
+    const shot = await toBase64((obs as { screenshot?: { raw?: unknown } }).screenshot?.raw).catch(() => undefined);
+    return {
+      url: obs.metadata?.url ?? "",
+      title: obs.metadata?.title ?? "",
+      text: truncate(String((scraped as { markdown?: string } | undefined)?.markdown ?? ""), 4000),
+      fields,
+      elements,
+      category: obs.space?.category ?? undefined,
+      captchaMarkers,
+      screenshot: shot ? { base64: shot, mediaType: "image/png" } : undefined,
+    };
+  }
+
+  private async exec(action: Record<string, unknown>): Promise<ActionResult> {
+    const r = await this.n.execute(this.sessionId, action as never);
+    return { success: r.success, message: r.message };
+  }
+
+  goto(url: string) {
+    return this.exec({ type: "goto", url });
+  }
+  fill(ref: string, value: string) {
+    return this.exec({ type: "fill", ...target(ref), value });
+  }
+  select(ref: string, option: string) {
+    return this.exec({ type: "select_dropdown_option", ...target(ref), value: option });
+  }
+  click(ref: string) {
+    return this.exec({ type: "click", ...target(ref) });
+  }
+
+  private async attr(ref: string, expr: string): Promise<string | undefined> {
+    const r = await this.n
+      .execute(this.sessionId, { type: "evaluate_js", code: `(() => { const e = document.querySelector(${JSON.stringify(ref)}); return e ? ${expr} : null; })()` })
+      .catch(() => undefined);
+    const raw = jsData(r);
+    return raw && raw !== "null" ? raw.replace(/^"|"$/g, "") : undefined;
+  }
+
+  async labelFor(ref: string) {
+    const k = this.known.get(ref);
+    if (k) return k.label;
+    if (isNotteId(ref)) return undefined;
+    return this.attr(ref, "(e.value || e.innerText || e.getAttribute('aria-label') || '').trim()");
+  }
+
+  async inputTypeFor(ref: string) {
+    const k = this.known.get(ref);
+    if (k?.inputType) return k.inputType;
+    if (isNotteId(ref)) return undefined;
+    return this.attr(ref, "(e.getAttribute('type') || '').toLowerCase()");
+  }
+
+  async pageText() {
+    const r = await this.n.execute(this.sessionId, { type: "evaluate_js", code: PAGE_TEXT });
+    return String(jsData(r) ?? "");
+  }
+
+  async saveLogin() {
+    await this.n.saveProfile(this.sessionId, {});
+  }
+
+  async close() {
+    await stopSession(this.sessionId);
+  }
+}

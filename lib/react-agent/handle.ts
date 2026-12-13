@@ -1,0 +1,40 @@
+// One message typed into the chat. Stop wins over everything; otherwise it's a note for the running
+// agent, or a request that starts a run.
+import { read } from "../store";
+import { parseApprovalReply } from "../adapters/webhooks";
+import { postEvent, requestStop, isStopIntent, activeRuns } from "./chat";
+import { startChatRun, type ChatRunDeps } from "./start";
+import { taskForText } from "./tasks";
+
+/** Stop every run that is going. Used by the chat and by Photon/email "stop". */
+export async function stopAll(by: string): Promise<number> {
+  let n = 0;
+  for (const r of activeRuns()) if (await requestStop(r.id, by)) n++;
+  return n;
+}
+
+export async function handleChatText(text: string, by = "web", deps?: ChatRunDeps): Promise<{ reply: string; runId?: string }> {
+  const msg = text.trim().slice(0, 2000);
+  const active = activeRuns()[0];
+  postEvent({ runId: active?.id, role: "user", kind: "text", text: msg });
+  const say = (reply: string, runId = active?.id) => {
+    postEvent({ runId, role: "system", kind: "status", text: reply });
+    return { reply, runId };
+  };
+
+  if (isStopIntent(msg)) {
+    const n = await stopAll(by);
+    return say(n ? "Stopping now. Pending approvals are denied and the browser is closing." : "Nothing is running.");
+  }
+  // A bare "yes" never approves a payment from the chat box: the Approve button on the card does.
+  const reply = parseApprovalReply(msg);
+  if (reply && read().approvals.some((a) => a.status === "pending"))
+    return say(reply.approve ? "To approve, tap Approve on the payment card. It shows the exact payee and amount." : "To deny, tap Deny on the payment card, or say stop.");
+  if (active) return say(active.kind === "chat" ? "Got it, passing that to the agent." : "A run is going. Say stop to end it.");
+
+  const task = taskForText(msg);
+  if (!task) return say('I can pay the electric bill on ParaBank, or sign you in to ParaBank. Try "pay my electric bill" or "register me".', undefined);
+  const started = startChatRun(task, deps);
+  if (!started.run) return say(started.reason ?? "Couldn't start.", undefined);
+  return { reply: "On it.", runId: started.run.id };
+}

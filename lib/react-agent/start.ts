@@ -1,0 +1,139 @@
+// Start a chat run: create the run, open a Notte browser on the user's profile, run the ReAct loop,
+// verify, close the browser and forget the secrets. Returns at once; the chat polls the run's events.
+import { read, update, id, now, type Run } from "../store";
+import { ensureProfile, startAgentSession, notte } from "../notte";
+import { initTracing, observe, getCurrentTraceId, flushTraces } from "../tracing";
+import { lessonsFor, learnFromRun } from "../agent/learn";
+import { notify } from "../adapters/notify";
+import { getChore } from "../agent/chores";
+import type { Browser } from "./browser";
+import { runReactLoop, type Brain, type LoopOptions } from "./loop";
+import { postEvent, registerRun, unregisterRun, onStop, activeRuns } from "./chat";
+import { clearSecrets } from "./secrets";
+import { chatTask, type ChatTaskId } from "./tasks";
+
+export type ChatRunDeps = {
+  openBrowser?: (profileId: string) => Promise<{ browser: Browser; sessionId: string; viewerUrl: string }>;
+  brain?: Brain;
+  /** Does the final page confirm the task? Default: Notte's page check. */
+  verify?: (sessionId: string, question: string) => Promise<boolean>;
+  profileId?: () => Promise<string>;
+  learn?: boolean;
+  waits?: LoopOptions["waits"];
+  maxSteps?: number;
+};
+
+const PARABANK = "parabank.parasoft.com";
+
+async function defaultOpenBrowser(profileId: string) {
+  const { NotteBrowser } = await import("./notte-browser");
+  const { sessionId, viewerUrl } = await startAgentSession(profileId);
+  return { browser: new NotteBrowser(sessionId), sessionId, viewerUrl };
+}
+
+async function defaultBrain() {
+  const { llmBrain } = await import("./brain");
+  return llmBrain();
+}
+
+/** Start a run in the background. Refuses if another run is going: one browser, one payment at a time. */
+export function startChatRun(taskId: ChatTaskId, deps: ChatRunDeps = {}, userId = "me"): { run?: Run; reason?: string; done?: Promise<Run> } {
+  const busy = activeRuns()[0];
+  if (busy) return { reason: `A run is already going (${busy.status.replace("_", " ")}). Say "stop" to end it first.` };
+  const t = chatTask(taskId);
+  const run: Run = {
+    id: id("run"),
+    userId,
+    kind: "chat",
+    choreId: taskId === "pay-bill" ? "pay-electric-bill" : "parabank-connect",
+    status: "running",
+    steps: [],
+    startedAt: now(),
+  };
+  update((db) => void db.runs.push(run));
+  postEvent({ runId: run.id, role: "agent", kind: "status", text: `${t.title}: starting a browser…` });
+  const done = execute(run, taskId, deps).catch((e) => {
+    console.error("[chat run]", e instanceof Error ? e.message : e);
+    return read().runs.find((r) => r.id === run.id)!;
+  });
+  return { run, done };
+}
+
+async function execute(run: Run, taskId: ChatTaskId, deps: ChatRunDeps): Promise<Run> {
+  initTracing();
+  const t = chatTask(taskId);
+  const signal = registerRun(run.id);
+  const patch = (p: Partial<Run>) => update((db) => Object.assign(db.runs.find((r) => r.id === run.id)!, p));
+  let browser: Browser | undefined;
+  try {
+    await observe({ name: `chat.${taskId}`, type: "agent", userId: run.userId, sessionId: run.id }, async () => {
+      patch({ traceId: getCurrentTraceId() });
+      const profileId = await (deps.profileId ?? (() => ensureProfile(run.userId)))();
+      const opened = await (deps.openBrowser ?? defaultOpenBrowser)(profileId);
+      browser = opened.browser;
+      patch({ sessionId: opened.sessionId, viewerUrl: opened.viewerUrl });
+      onStop(run.id, () => browser?.close());
+      if (signal.aborted) return;
+      await browser.goto(t.startUrl);
+      postEvent({ runId: run.id, role: "agent", kind: "status", text: "Browser is up. Watch it live; I'll ask here when I need you." });
+
+      const result = await runReactLoop({
+        runId: run.id,
+        task: t.task,
+        browser,
+        brain: deps.brain ?? (await defaultBrain()),
+        signal,
+        lessons: lessonsFor(run.choreId),
+        allowedHosts: [PARABANK],
+        maxSteps: deps.maxSteps,
+        waits: deps.waits,
+        onLoginSaved: () =>
+          update((db) => {
+            const c = getChore("pay-electric-bill");
+            db.sites = db.sites.filter((s) => s.id !== c.id);
+            db.sites.push({ id: c.id, userId: run.userId, name: c.title, loginUrl: c.loginUrl, connectedAt: now() });
+          }),
+      });
+
+      if (result.outcome === "stopped") {
+        patch({ status: "failed", stopped: true, summary: "Stopped by you." });
+        return;
+      }
+      if (result.outcome !== "finished") {
+        patch({ status: "failed", error: result.error ?? "Ran out of steps without finishing." });
+        return;
+      }
+      // Don't take the agent's word for a payment: ask the page.
+      let verified = result.finished!.success;
+      if (verified && t.successCheck) {
+        verified = await (deps.verify ?? (async (sid, q) => (await notte().sessions.check(sid, { question: q })).probability >= 0.5))(opened.sessionId, t.successCheck).catch(
+          () => false,
+        );
+      }
+      patch({
+        status: verified ? "succeeded" : "failed",
+        summary: result.finished!.summary,
+        error: result.finished!.success && !verified ? "The agent said it was done, but the page check didn't confirm it." : undefined,
+      });
+    });
+  } catch (e) {
+    patch({ status: "failed", error: e instanceof Error ? e.message : String(e) });
+  } finally {
+    await Promise.resolve(browser?.close()).catch(() => {});
+    clearSecrets(run.id);
+    unregisterRun(run.id);
+    patch({ endedAt: now() });
+  }
+
+  const done = read().runs.find((r) => r.id === run.id)!;
+  postEvent({
+    runId: run.id,
+    role: "agent",
+    kind: "status",
+    text: done.stopped ? "Stopped. The browser is closed and nothing more will be clicked." : done.status === "succeeded" ? `Done. ${done.summary ?? ""}` : `Not done: ${done.error ?? done.summary ?? "unknown error"}`,
+  });
+  await notify(`${done.status === "succeeded" ? "Done" : done.stopped ? "Stopped" : "Failed"}: ${t.title}. ${done.summary ?? done.error ?? ""}`).catch(() => {});
+  if (deps.learn !== false && !done.stopped) await learnFromRun(done).catch((e) => console.error("[learn]", e instanceof Error ? e.message : e));
+  await flushTraces();
+  return read().runs.find((r) => r.id === run.id)!;
+}
