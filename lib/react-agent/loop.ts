@@ -24,6 +24,15 @@ import { MASK, hasPlaceholder, redact, resolveSecrets } from "./secrets";
 import { detectCaptcha, detectSiteError, isPasswordField } from "./detect";
 import { observe as traced, updateCurrentSpan } from "../tracing";
 
+/** Values the Wallet can type for the agent (lib/wallet.ts). The model names the field; it never sees the value. */
+/** Card fields take Wallet values only: the agent never types card data itself. */
+export const CARD_LABEL = /card ?number|cc-?(num|exp|csc)|\bcvc\b|\bcvv\b|\bcsc\b|security code|expir|exp(iry)? ?(date|month|year)|\bmm ?\/ ?yy\b/i;
+const CARD_BLOCK = "That's a card field. Use fill_from_wallet (card_number, card_expiration or card_exp_month/card_exp_year, card_cvv). If the Wallet has no card for this purchase, stop and say so.";
+
+export const WALLET_FIELDS = ["email", "username", "password", "mfa", "card_number", "card_holder_name", "card_expiration", "card_exp_month", "card_exp_year", "card_cvv"] as const;
+export type WalletField = (typeof WALLET_FIELDS)[number];
+export const isCardField = (f: WalletField) => f.startsWith("card_");
+
 const note = z.string().max(200).optional().describe("One short sentence for the human: what you're doing and why.");
 
 /** Tool inputs. The LLM brain turns these into tool definitions; the loop validates every call with them. */
@@ -43,6 +52,11 @@ export const toolSchemas = {
     note,
   }),
   save_login: z.object({ note }),
+  fill_from_wallet: z.object({
+    target: z.string().min(1),
+    field: z.enum(WALLET_FIELDS).describe("Which Wallet value to type: a login field for this site, or a card field."),
+    note,
+  }),
   finish: z.object({ success: z.boolean(), summary: z.string(), note }),
 } as const;
 export type ToolName = keyof typeof toolSchemas;
@@ -58,6 +72,8 @@ export const toolDescriptions: Record<ToolName, string> = {
   handoff: "Ask the human to do something themselves in the live browser view (e.g. a step you must not do), then wait until they say done.",
   request_approval: "Ask the human to approve a payment BEFORE clicking its button. Hard spending limits apply. Blocks until they answer.",
   save_login: "Save the browser's current login to the user's profile, right after a successful log in or registration.",
+  fill_from_wallet:
+    "Type a value from the user's Wallet into a field: their saved login for this site (email/username, password, mfa) or their card (card_number, card_holder_name, card_expiration MM/YY, card_exp_month, card_exp_year, card_cvv). You never see the value. Prefer this over ask_user when the Wallet has it.",
   finish: "End the run with an honest summary. success=true only if the page confirms the task is done.",
 };
 
@@ -84,6 +100,16 @@ export type LoopOptions = {
   maxHandoffs?: number;
   waits?: { pollMs?: number; answerTimeoutMs?: number; approvalWaitMs?: number };
   onLoginSaved?: () => void;
+  /** The user's Wallet for this run. Unset = fill_from_wallet is refused. */
+  wallet?: {
+    /** Hosts the Wallet has a saved login for. */
+    loginHosts: string[];
+    /** A payment method and a per-purchase limit are set: card fields may be filled. */
+    canPay: boolean;
+    fill(target: string, field: WalletField): Promise<{ success: boolean; message?: string }>;
+  };
+  /** The purchase this run pays for: its limit and invoice bind every payment approval. */
+  purchase?: { id: string; limitUsd?: number; invoiceId?: string };
 };
 export type LoopResult = { outcome: "finished" | "stopped" | "max_steps" | "error"; finished?: { success: boolean; summary: string }; error?: string; steps: number };
 
@@ -135,6 +161,8 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
   let failKey = "";
   let failStreak = 0;
   const hints: string[] = [];
+  // Once a card is typed into the page, screenshots could show it: stop sending them to the model.
+  let cardOnPage = false;
 
   const checkStop = () => {
     if (o.signal?.aborted || isStopRequested(runId)) throw new StopError();
@@ -168,6 +196,7 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
     for (;;) {
       checkStop();
       const p = redact(runId, await browser.observe());
+      if (cardOnPage) delete p.screenshot;
       const captcha = detectCaptcha(p);
       if (!captcha) {
         page = p;
@@ -240,12 +269,16 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
         const { target, value } = input as { target: string; value: string };
         const missing = await missingField(target);
         if (missing) return missing;
+        if (CARD_LABEL.test((await browser.labelFor(target).catch(() => undefined)) ?? ""))
+          return { blocked: true, message: CARD_BLOCK };
         if (isPasswordField(await browser.inputTypeFor(target)) && !hasPlaceholder(value))
           return { blocked: true, message: "Passwords only come from the human. Call ask_user with a secret field and fill the placeholder it returns." };
         return redact(runId, await browser.fill(target, resolveSecrets(runId, value)));
       }
       case "select": {
         const { target, option } = input as { target: string; option: string };
+        if (CARD_LABEL.test((await browser.labelFor(target).catch(() => undefined)) ?? ""))
+          return { blocked: true, message: CARD_BLOCK };
         return (await missingField(target)) ?? (await browser.select(target, option));
       }
       case "click": {
@@ -285,7 +318,14 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
         try {
           // requestApproval stores the approval synchronously, before its first await, so the card can show at once.
           const pending = requestApproval(
-            { runId, action: req.action, payee: req.payee, amountUsd: req.amountUsd, reason: req.reason },
+            {
+              runId,
+              action: req.action,
+              payee: req.payee,
+              amountUsd: req.amountUsd,
+              reason: req.reason,
+              ...(o.purchase ? { purchaseId: o.purchase.id, limitUsd: o.purchase.limitUsd, ...(o.purchase.invoiceId ? { invoiceId: o.purchase.invoiceId } : {}) } : {}),
+            },
             { waitMs: o.waits?.approvalWaitMs ?? config.trust.approvalTimeoutSec * 1000, pollMs },
           );
           const created = read().approvals.find((a) => a.runId === runId && !before.has(a.id));
@@ -306,6 +346,26 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
         o.onLoginSaved?.();
         postEvent({ runId, role: "system", kind: "status", text: "Login saved to your browser profile. Next runs start signed in." });
         return { success: true };
+      }
+      case "fill_from_wallet": {
+        const { target, field } = input as { target: string; field: WalletField };
+        if (!o.wallet) return { blocked: true, message: "This run has no Wallet. Ask the human with ask_user instead." };
+        if (isCardField(field)) {
+          if (!o.wallet.canPay) return { blocked: true, message: "No payment method and limit are set for this run, so the card stays in the Wallet." };
+        } else {
+          const host = (() => {
+            try {
+              return new URL(page?.url ?? "").hostname.toLowerCase();
+            } catch {
+              return "";
+            }
+          })();
+          const ok = o.wallet.loginHosts.some((h) => host === h || host.endsWith(`.${h}`));
+          if (!ok) return { blocked: true, message: `The Wallet has no login for ${host || "this site"}. Ask the human with ask_user instead.` };
+        }
+        const r = await o.wallet.fill(target, field);
+        if (isCardField(field) && r.success) cardOnPage = true;
+        return redact(runId, r);
       }
       case "finish":
         return { ok: true };

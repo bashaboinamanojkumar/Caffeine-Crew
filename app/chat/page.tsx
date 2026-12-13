@@ -81,7 +81,7 @@ export default function ChatPage() {
     <main>
       <header>
         <div className="brand"><span className="mark" aria-hidden="true" /> Personal agent · chat</div>
-        <div className="row"><a className="muted" href="/">Classic view</a><SettingsButton /></div>
+        <div className="row"><a className="muted" href="/">Home</a> <a className="muted" href="/classic">Classic view</a><SettingsButton /></div>
       </header>
       <div className={s.layout}>
         <section className={`browser ${s.browser}`} aria-label="Live browser">

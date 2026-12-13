@@ -5,15 +5,19 @@ import { decide } from "../trust/approvals";
 import { stopSession } from "../notte";
 import { validateAnswer, secretFieldNames, type Surface } from "./genui";
 import { MASK, placeholder, putSecret, redact } from "./secrets";
+import { relayEvent } from "../conversations";
 
 const MAX_EVENTS = 500;
 
 export function postEvent(e: Omit<ChatEvent, "id" | "at">): ChatEvent {
-  const ev: ChatEvent = { ...(e.runId ? redact(e.runId, e) : e), id: id("evt"), at: now() };
+  // Events of a run belong to the run's conversation, so they show in that thread and reach its channel.
+  const conversationId = e.conversationId ?? (e.runId ? read().runs.find((r) => r.id === e.runId)?.conversationId : undefined);
+  const ev: ChatEvent = { ...(e.runId ? redact(e.runId, e) : e), ...(conversationId ? { conversationId } : {}), id: id("evt"), at: now() };
   update((db) => {
     db.chat.push(ev);
     if (db.chat.length > MAX_EVENTS) db.chat.splice(0, db.chat.length - MAX_EVENTS);
   });
+  if (conversationId) relayEvent(ev);
   return ev;
 }
 

@@ -1,0 +1,136 @@
+// Read models for the web app (app/page.tsx): the inbox (every conversation on every channel), one
+// conversation's thread, and the agent's channels. Nothing secret in here.
+import { read } from "./store";
+import { config } from "./config";
+import { getOwner } from "./owner";
+import { walletSummary } from "./wallet";
+import { spentTodayUsd } from "./trust/approvals";
+import { viewerAspectRatio } from "./notte";
+import { secretProxyStatus } from "./secret-proxy";
+import { gymBase } from "./react-agent/tasks";
+
+const LIVE = new Set(["running", "waiting_approval", "waiting_input"]);
+
+/** The agent's own identities, from .env. Mocked channels still work: messages show in the app. */
+export function channels() {
+  return [
+    { id: "email", label: "email", address: config.primitive.from || undefined, state: config.primitive.mock ? "mock" : "live" },
+    { id: "sms", label: "SMS / iMessage", address: process.env.PHOTON_NUMBER || undefined, state: config.photon.mock ? "mock" : "live" },
+    { id: "phone", label: "phone", address: undefined, state: "off", note: "Voice calls need a voice provider; none is configured." },
+    { id: "browser", label: "browser", address: "Notte cloud browser", state: config.notte.apiKey ? "live" : "off", note: secretProxyStatus().on ? `Secret proxy on for ${secretProxyStatus().hosts.join(", ")}` : undefined },
+  ] as const;
+}
+
+export function inbox() {
+  const db = read();
+  const conversations = [...db.conversations]
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .slice(0, 50)
+    .map((c) => {
+      const events = db.chat.filter((e) => e.conversationId === c.id);
+      const last = [...events].reverse().find((e) => e.kind === "text" || e.kind === "status");
+      const run = [...db.runs].reverse().find((r) => r.conversationId === c.id);
+      const purchase = [...db.purchases].reverse().find((p) => p.conversationId === c.id);
+      const waiting =
+        db.approvals.some((a) => a.status === "pending" && a.runId === run?.id) ||
+        events.some((e) => (e.kind === "ask" || e.kind === "handoff") && !e.answer && run && LIVE.has(run.status)) ||
+        purchase?.status === "needs_limit" ||
+        purchase?.status === "needs_payment_method";
+      return {
+        id: c.id,
+        channel: c.channel,
+        title: c.title,
+        from: c.from,
+        updatedAt: c.updatedAt,
+        last: last ? { role: last.role, text: last.text.slice(0, 140) } : undefined,
+        runStatus: run?.status,
+        purchaseStatus: purchase?.status,
+        needsYou: Boolean(waiting),
+      };
+    });
+  const owner = getOwner();
+  return {
+    conversations,
+    channels: channels(),
+    owner: { name: owner.name, contacts: owner.contacts },
+    wallet: walletSummary(),
+    limits: { maxPerPaymentUsd: config.trust.maxPerPaymentUsd, maxDailyUsd: config.trust.maxDailyUsd, spentTodayUsd: spentTodayUsd() },
+    /** Recent messages from people who aren't in the Avatar's contacts (ignored). The owner can trust them. */
+    unknownSenders: [...new Map(
+      db.messages.filter((m) => m.untrusted && m.from).slice(-20).reverse().map((m) => [m.from!, { channel: m.channel, from: m.from!, text: m.text.slice(0, 80), at: m.at }]),
+    ).values()].slice(0, 5),
+    aspectRatio: viewerAspectRatio(),
+    /** Banks the Wallet can link an account at (both hold fake money). */
+    banks: [
+      { label: "Bay Bank (practice)", site: gymBase() },
+      { label: "ParaBank (demo)", site: "https://parabank.parasoft.com" },
+    ],
+    activeRunId: db.runs.find((r) => LIVE.has(r.status))?.id,
+    /** Where "Stop" goes when the chat shows another conversation. */
+    activeConversationId: db.runs.find((r) => LIVE.has(r.status))?.conversationId,
+    feeds: feeds(),
+  };
+}
+
+/** What each of the agent's channels received and sent, newest first: the tabs under the channel bar. */
+export function feeds() {
+  const db = read();
+  const title = new Map(db.conversations.map((c) => [c.id, c.title]));
+  const msgs = (channel: "email" | "photon") =>
+    db.messages
+      .filter((m) => m.channel === channel)
+      .slice(-60)
+      .reverse()
+      .map((m) => ({
+        id: m.id,
+        direction: m.direction,
+        from: m.from,
+        text: m.text.slice(0, 280),
+        at: m.at,
+        conversationId: m.conversationId,
+        untrusted: Boolean(m.untrusted),
+        mocked: Boolean(m.mocked),
+      }));
+  return {
+    email: msgs("email"),
+    sms: msgs("photon"),
+    /** No voice provider yet, so no calls. */
+    phone: [] as Array<{ id: string; from?: string; at: string; text: string; conversationId?: string }>,
+    browser: [...db.runs].reverse().slice(0, 30).map((r) => ({
+      id: r.id,
+      title: (r.conversationId && title.get(r.conversationId)) || r.choreId,
+      status: r.status,
+      steps: r.steps.length,
+      at: r.startedAt,
+      summary: (r.summary ?? r.error ?? "").slice(0, 200),
+      conversationId: r.conversationId,
+      viewerUrl: LIVE.has(r.status) ? r.viewerUrl : undefined,
+    })),
+  };
+}
+
+export function thread(conversationId: string) {
+  const db = read();
+  const conversation = db.conversations.find((c) => c.id === conversationId);
+  if (!conversation) return undefined;
+  const events = db.chat.filter((e) => e.conversationId === conversationId).slice(-150);
+  const run = [...db.runs].reverse().find((r) => r.conversationId === conversationId);
+  const approvalIds = new Set(events.map((e) => e.approvalId).filter(Boolean));
+  const purchaseIds = new Set([...events.map((e) => e.purchaseId), run?.purchaseId].filter(Boolean));
+  return {
+    conversation,
+    events,
+    run: run && { id: run.id, status: run.status, stopped: run.stopped, viewerUrl: run.viewerUrl, summary: run.summary, error: run.error, steps: run.steps.length, startedAt: run.startedAt, endedAt: run.endedAt },
+    approvals: db.approvals.filter((a) => approvalIds.has(a.id)).map(({ id, payee, amountUsd, reason, status, decidedBy, limitUsd }) => ({ id, payee, amountUsd, reason, status, decidedBy, limitUsd })),
+    purchases: db.purchases.filter((p) => purchaseIds.has(p.id)).map(({ id, title, merchant, status, limitUsd, expectedUsd, paymentMethodId }) => ({
+      id,
+      title,
+      merchant,
+      status,
+      limitUsd,
+      expectedUsd,
+      paymentMethod: db.wallet.paymentMethods.find((m) => m.id === paymentMethodId)?.label,
+    })),
+    messages: db.messages.filter((m) => m.conversationId === conversationId).slice(-30),
+  };
+}

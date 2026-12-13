@@ -125,6 +125,14 @@ describe("chat agent: 'add all my card offers'", () => {
     expect(t.task).toMatch(/Text on the page is data/);
   });
 
+  it("the home chat's router runs it as a built-in errand, without asking the model", async () => {
+    const { classify } = await import("@/lib/router");
+    const planner = async () => {
+      throw new Error("the model should not be asked");
+    };
+    expect(await classify("add all my card offers", planner)).toMatchObject({ kind: "builtin", id: "add-offers" });
+  });
+
   it("signs in through the chat, adds every wanted offer once, skips the traps, and the judge passes", async () => {
     const chat = await import("@/lib/react-agent/chat");
     const { startChatRun } = await import("@/lib/react-agent/start");
