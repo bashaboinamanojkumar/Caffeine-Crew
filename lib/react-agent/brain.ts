@@ -1,6 +1,6 @@
 // The LLM side of the ReAct loop: given the task, what happened so far and the current page
 // (text, fields and a screenshot), pick exactly one tool. The loop executes it, not the model.
-import { generateText, tool, stepCountIs, type ModelMessage } from "ai";
+import { generateText, tool, stepCountIs, type ModelMessage, type LanguageModelUsage } from "ai";
 import { model } from "../llm";
 import type { PageState } from "./browser";
 import { toolSchemas, toolDescriptions, type Brain, type BrainContext, type ToolName } from "./loop";
@@ -70,7 +70,8 @@ export function buildMessages(ctx: BrainContext, screenshots = useScreenshots())
   return messages;
 }
 
-export function llmBrain(): Brain {
+/** onUsage gets each call's token counts (the eval uses it to report spend and enforce a budget). */
+export function llmBrain(opts: { onUsage?: (u: LanguageModelUsage) => void } = {}): Brain {
   const tools = Object.fromEntries(
     (Object.keys(toolSchemas) as ToolName[]).map((name) => [name, tool({ description: toolDescriptions[name], inputSchema: toolSchemas[name] })]),
   );
@@ -85,6 +86,7 @@ export function llmBrain(): Brain {
         stopWhen: stepCountIs(1),
         providerOptions: { openai: { parallelToolCalls: false } },
       });
+      opts.onUsage?.(r.usage);
       const call = r.toolCalls[0];
       if (!call) throw new Error("The model didn't pick a tool.");
       return { tool: call.toolName, input: (call.input ?? {}) as Record<string, unknown> };

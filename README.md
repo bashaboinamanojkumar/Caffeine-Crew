@@ -192,7 +192,7 @@ Written from docs, **not run live**: **Photon** and **Primitive**, which are moc
 ```bash
 CHAT_BROWSER=local CHAT_BRAIN=replay APP_URL=http://localhost:3190 npx next dev --webpack --port 3190   # /chat with local Chrome and a rule-based model: no Notte, no LLM
 npx tsx scripts/e2e-gym.ts      # one full pay-bill run in local Chrome: human check, log in, OTP, approval, ledger check
-npx tsx scripts/eval-gym.ts     # traceroot eval over 6 gym scenarios (local: true, nothing uploaded); add --llm for the real model (paid)
+DATA_DIR=.data/eval npx tsx scripts/eval-gym.ts   # traceroot eval over 6 gym scenarios (dev server needs the same DATA_DIR); --llm for the real model (paid)
 ```
 
 `CHAT_TARGET=parabank`, or "… on parabank" in the chat, points the same agent at ParaBank instead.
