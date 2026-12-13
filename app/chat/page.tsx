@@ -3,6 +3,7 @@
 // (forms rendered from its generative UI), hands you the browser for CAPTCHAs, and asks before it pays.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SettingsButton } from "../Settings";
+import { sendJson, usePoll } from "../connection";
 import { Viewer } from "../Viewer";
 import { GenUI } from "./GenUI";
 import type { ChatEvent } from "@/lib/store";
@@ -20,24 +21,21 @@ type ChatState = {
 const SUGGESTIONS = ["Pay my electric bill", "Register me at the bank", "Stop"];
 const LIVE = new Set(["running", "waiting_approval", "waiting_input"]);
 
-async function postJson(url: string, body: unknown): Promise<{ ok: boolean; data: Record<string, unknown> }> {
-  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const data = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
-  return { ok: r.ok, data };
-}
+const postJson = (url: string, body: unknown) => sendJson(url, "POST", body);
 
 export default function ChatPage() {
   const [state, setState] = useState<ChatState>();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const server = usePoll();
   const endRef = useRef<HTMLDivElement>(null);
 
+  const { poll } = server;
   const refresh = useCallback(async () => {
-    const r = await fetch("/api/chat", { cache: "no-store" });
-    if (!r.ok) return setError(r.status === 401 ? "Log in first: open /?token=<APP_TOKEN> once." : `The server answered ${r.status}.`);
-    setState(await r.json());
-  }, []);
+    const data = await poll<ChatState>("/api/chat");
+    if (data) setState(data);
+  }, [poll]);
 
   const live = Boolean(state?.run && LIVE.has(state.run.status));
   useEffect(() => {
@@ -73,7 +71,7 @@ export default function ChatPage() {
     void refresh();
   }
 
-  if (!state) return <main className={s.loading}>{error || "Loading chat…"}</main>;
+  if (!state) return <main className={s.loading}>{error || server.message || "Loading chat…"}</main>;
   const run = state.run;
   const viewer = live ? run?.viewerUrl : undefined;
 
@@ -156,7 +154,7 @@ export default function ChatPage() {
                 aria-label="Message" disabled={busy} />
               <button type="submit" disabled={busy || !text.trim()}>Send</button>
             </div>
-            {error && <p role="alert">{error}</p>}
+            {(error || server.message) && <p role="alert">{error || server.message}</p>}
           </form>
         </aside>
       </div>

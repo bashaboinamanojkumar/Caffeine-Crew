@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Viewer } from "./Viewer";
 import { SettingsButton } from "./Settings";
 import { GenUI } from "./chat/GenUI";
+import { getJson, sendJson, usePoll } from "./connection";
 import type { ChatEvent } from "@/lib/store";
 import s from "./home.module.css";
 
@@ -60,11 +61,7 @@ const CHANNEL_NAME: Record<ConvItem["channel"], string> = { web: "chat", photon:
 const SUGGESTIONS = ["Pay my electric bill, up to $50", "Buy the cream on checkout.stripe.dev (Stripe test mode), up to $40", "Register me at the bank"];
 const money = (n: number) => `$${n.toFixed(2)}`;
 
-async function call(url: string, method: "POST" | "DELETE" = "POST", body?: unknown): Promise<{ ok: boolean; data: Record<string, unknown> }> {
-  const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
-  const data = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
-  return { ok: r.ok, data };
-}
+const call = sendJson;
 
 export default function Home() {
   const [inbox, setInbox] = useState<Inbox>();
@@ -75,6 +72,7 @@ export default function Home() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const server = usePoll();
   const endRef = useRef<HTMLDivElement>(null);
 
   // ?c=<conversation> (links in texts and emails) selects that conversation.
@@ -83,15 +81,15 @@ export default function Home() {
     if (c) setSelected(c);
   }, []);
 
+  const { poll } = server;
   const refreshInbox = useCallback(async () => {
-    const r = await fetch("/api/inbox", { cache: "no-store" });
-    if (!r.ok) return setError(r.status === 401 ? "Log in first: open /?token=<APP_TOKEN> once." : `The server answered ${r.status}.`);
-    setInbox(await r.json());
-  }, []);
+    const data = await poll<Inbox>("/api/inbox");
+    if (data) setInbox(data);
+  }, [poll]);
   const refreshThread = useCallback(async () => {
     if (!selected) return setThread(undefined);
-    const r = await fetch(`/api/conversations/${selected}`, { cache: "no-store" });
-    if (r.ok) setThread(await r.json());
+    const data = await getJson<Thread>(`/api/conversations/${selected}`);
+    if (data.data) setThread(data.data);
   }, [selected]);
 
   const live = Boolean(thread?.run && LIVE.has(thread.run.status)) || Boolean(inbox?.activeRunId);
@@ -137,7 +135,7 @@ export default function Home() {
     void refreshThread();
   }
 
-  if (!inbox) return <main className={s.loading}>{error || "Loading your agent…"}</main>;
+  if (!inbox) return <main className={s.loading}>{error || server.message || "Loading your agent…"}</main>;
 
   const conv = thread?.conversation;
   const canType = !conv || conv.channel === "web";
@@ -222,7 +220,7 @@ export default function Home() {
                 <button type="button" className="link" onClick={() => setSelected(undefined)}>New chat here</button>
               </p>
             )}
-            {error && <p role="alert">{error}</p>}
+            {(error || server.message) && <p role="alert">{error || server.message}</p>}
           </form>
         </section>
 
