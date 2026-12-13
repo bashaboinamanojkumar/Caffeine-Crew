@@ -1,0 +1,34 @@
+# The personal-agent errand gyms (FastAPI, personal-agent-gyms/) as their own service.
+# `./gyms.sh` wraps this and prints the URL.
+#
+#   docker compose -p personal-agent-gyms -f docker-compose.gyms.yml up -d --build    gyms only
+#   docker compose -f docker-compose.yml -f docker-compose.gyms.yml up -d --build     app + gyms side by side
+#
+# Fake worlds only: no real bank, no outbound calls. State lives on a named volume;
+# `./gyms.sh reset` returns every world to its seed.
+
+services:
+  gyms:
+    build:
+      context: ./personal-agent-gyms
+      target: server
+    image: personal-agent-gyms:latest
+    ports:
+      - "${GYMS_PORT:-8710}:8000"
+    environment:
+      PORT: "8000"
+      GYMS_DB: "/app/.state/gyms.db"
+    volumes:
+      - gyms-state:/app/.state
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  gyms-state:

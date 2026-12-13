@@ -1,0 +1,10 @@
+.venv
+.state
+.pytest_cache
+**/__pycache__
+*.pyc
+.env
+.DS_Store
+evidence
+tools
+*.md

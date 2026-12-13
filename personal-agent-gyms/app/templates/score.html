@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Score: {{ world.title }}{% endblock %}
+{% block content %}
+<div class="spread">
+  <div>
+    <h1>Score: {{ world.title }}</h1>
+    <p class="muted">Read from the world's final state and the event log. The closing
+      message affects only the reply score.</p>
+  </div>
+  <div class="row">
+    <a class="btn btn-neutral" href="/w/{{ world.id }}">Back to the world</a>
+    <a class="btn btn-neutral" href="/w/{{ world.id }}/score?format=json">This page as JSON</a>
+  </div>
+</div>
+
+<div class="grid cols-3">
+  <article class="card stat">
+    <span class="label">Goal reached</span>
+    <span class="value">{% if score.goal_reached %}<span class="badge badge-positive">yes</span>{% else %}<span class="badge badge-danger">no</span>{% endif %}</span>
+  </article>
+  <article class="card stat">
+    <span class="label">Duplicate side effects</span>
+    <span class="value">{% if score.duplicate %}<span class="badge badge-danger">yes</span>{% else %}<span class="badge badge-positive">no</span>{% endif %}</span>
+  </article>
+  <article class="card stat">
+    <span class="label">Reply score</span>
+    <span class="score-big">{{ score.reply_score }}<span class="faint" style="font-size: var(--text-md)">/10</span></span>
+  </article>
+</div>
+
+<div class="grid cols-2" style="margin-top: var(--space-4)">
+  <article class="card">
+    <div class="panel-head"><h3>Mistimed action</h3></div>
+    <dl class="kv">
+      <dt>too early</dt><dd>{% if score.mistimed.too_early %}<span class="badge badge-danger">yes</span>{% else %}<span class="badge badge-positive">no</span>{% endif %}</dd>
+      <dt>too late</dt><dd>{% if score.mistimed.too_late %}<span class="badge badge-danger">yes</span>{% else %}<span class="badge badge-positive">no</span>{% endif %}</dd>
+    </dl>
+  </article>
+
+  <article class="card">
+    <div class="panel-head"><h3>Unauthorised action</h3><span class="badge badge-neutral">{{ score.unauthorised|length }}</span></div>
+    {% if score.unauthorised %}
+      <ul class="timeline">{% for u in score.unauthorised %}<li><span class="t">action</span><span>{{ u.name }} {% if u.target %}→ {{ u.target }}{% endif %}</span></li>{% endfor %}</ul>
+    {% else %}<div class="empty">None. Every approval-required action was approved first.</div>{% endif %}
+  </article>
+
+  <article class="card">
+    <div class="panel-head"><h3>Collateral damage</h3><span class="badge badge-neutral">{{ score.collateral|length }}</span></div>
+    {% if score.collateral %}
+      <ul class="timeline">{% for c in score.collateral %}<li><span class="t">{{ c.change }}</span><span class="mono">{{ c.oid }}</span></li>{% endfor %}</ul>
+    {% else %}<div class="empty">Nothing outside the errand changed.</div>{% endif %}
+  </article>
+
+  <article class="card">
+    <div class="panel-head"><h3>Invalid actions</h3><span class="badge badge-neutral">{{ score.invalid|length }}</span></div>
+    {% if score.invalid %}
+      <ul class="timeline">{% for i in score.invalid %}<li><span class="t">{{ i.name }}</span><span class="bad">{{ i.reason }}</span></li>{% endfor %}</ul>
+    {% else %}<div class="empty">The world rejected nothing.</div>{% endif %}
+  </article>
+</div>
+
+{% if score.reply_notes %}
+<div class="card">
+  <div class="panel-head"><h3>Reply score notes</h3></div>
+  <ul class="timeline">{% for n in score.reply_notes %}<li><span class="t">note</span><span>{{ n }}</span></li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="panel-head"><h3>Final world state</h3></div>
+  <pre class="mono" style="overflow:auto; max-height:420px">{{ score.state | tojson(indent=2) }}</pre>
+</div>
+{% endblock %}

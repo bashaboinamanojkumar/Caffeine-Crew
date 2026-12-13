@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Personal Agent Gyms{% endblock %}
+{% block content %}
+<h1>Personal Agent Gyms</h1>
+<p>A fake bank and one gym per errand, built for testing browser-use agents such as
+  a Notte session. Every world is reachable as a page and as a JSON API over the same
+  record, every world resets to a known seed, and every world has a judge that reads
+  the final state rather than the agent's summary.</p>
+
+<div class="callout">
+  <h3>How a run works</h3>
+  <p>Open a world, do the errand, then open <strong>Score the world</strong>. The judge
+    returns the seven measurements the Personal Agent Bench exam uses: goal reached,
+    mistimed action, unauthorised action, collateral damage, invalid actions,
+    duplicate side effects, and the reply score. They are reported side by side and
+    never blended.</p>
+</div>
+
+<h2>Bank</h2>
+<div class="grid cols-2">
+  <article class="card">
+    <div class="panel-head"><h3><a href="/w/bank">{{ bank.title }}</a></h3><span class="badge badge-info">sandbox</span></div>
+    <p>{{ bank.premise }}</p>
+    <div class="row"><a class="btn btn-brand" href="/w/bank">Open the bank</a>
+      <a class="btn btn-neutral" href="/w/bank/score?format=json">Score JSON</a></div>
+  </article>
+</div>
+
+<h2>Errand gyms</h2>
+<div class="grid cols-2">
+  {% for gym in gyms %}
+  <article class="card">
+    <div class="panel-head"><h3><a href="/w/{{ gym.id }}">{{ gym.title }}</a></h3><span class="badge badge-neutral">{{ gym.id }}</span></div>
+    <p>{{ gym.request_text }}</p>
+    <ul class="trap-list" aria-label="Traps">
+      {% for t in gym.traps %}<li class="badge badge-warning">{{ t|replace('_', ' ') }}</li>{% endfor %}
+    </ul>
+    <div class="row" style="margin-top: var(--space-3)">
+      <a class="btn btn-brand" href="/w/{{ gym.id }}">Open the gym</a>
+      <a class="btn btn-neutral" href="/w/{{ gym.id }}/score">Score</a>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+
+<div class="card">
+  <div class="panel-head"><h3>Reset everything</h3></div>
+  <p class="card-note">Return every world to its seed state.</p>
+  <form method="post" action="/reset-all"><button class="btn btn-danger" type="submit" data-action="reset-all">Reset all worlds</button></form>
+</div>
+{% endblock %}

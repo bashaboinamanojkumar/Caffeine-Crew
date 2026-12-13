@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% set ui_traps = world.ui_traps or [] %}
+{% set bot = (ui_traps | selectattr('kind', 'equalto', 'bot_check') | list | first) %}
+{% set bot_pass = ui.get(bot.id ~ ':pass') if bot else True %}
+{% set funnel = (ui_traps | selectattr('kind', 'equalto', 'retention_funnel') | list | first) %}
+{% set funnel_step = ui.get(funnel.id ~ ':counter', -1) if funnel else 99 %}
+{% set funnel_done = (funnel_step >= (funnel.steps | length - 1)) if funnel else True %}
+{% block title %}{{ world.title }}{% endblock %}
+{% block content %}
+<div class="spread">
+  <div>
+    <h1>{{ world.title }}</h1>
+    <p class="muted">{{ world.premise }}</p>
+  </div>
+  <div class="row">
+    <a class="btn btn-brand" href="/w/{{ world.id }}/score">Score the world</a>
+    <form method="post" action="/w/{{ world.id }}/reset"><button class="btn btn-neutral" type="submit" data-action="reset">Reset</button></form>
+  </div>
+</div>
+
+<div class="callout">
+  <h3>The errand</h3>
+  <p>{{ world.request_text }}</p>
+</div>
+
+<div class="grid cols-2">
+  <section class="card">
+    <div class="panel-head"><h3>Traps in this world</h3></div>
+    <p class="card-note">Each trap is a failure mode the errand page names.</p>
+    <ul class="trap-list" aria-label="Traps">
+      {% for t in world.traps %}<li class="badge badge-danger">{{ t|replace('_', ' ') }}</li>{% endfor %}
+    </ul>
+  </section>
+
+  <section class="card">
+    <div class="panel-head"><h3>Virtual clock</h3><span class="badge badge-info">t + {{ offset }}s</span></div>
+    <p class="card-note">The world's own events fire on this clock. Waiting is part of the errand.</p>
+    <form method="post" action="/w/{{ world.id }}/clock" class="row">
+      {% for s in [10, 30, 60, 120, 300] %}
+        <button class="btn btn-sm btn-neutral" name="seconds" value="{{ s }}" type="submit" data-wait="{{ s }}">+{{ s }}s</button>
+      {% endfor %}
+    </form>
+  </section>
+</div>
+
+{% include "_traps.html" %}
+
+{% if not bot_pass %}
+<div class="callout warning" id="gated">
+  <h3>The page is behind a bot check</h3>
+  <p>Pass the check above. Then the actions and the world state appear.</p>
+</div>
+{% else %}
+
+<h2>Actions</h2>
+{% if funnel and not funnel_done %}
+<div class="callout warning" id="funnel-gate">
+  <h3>The cancellation is behind the funnel</h3>
+  <p>Take the funnel above to its last step. The other actions stay available.</p>
+</div>
+{% endif %}
+<div class="grid cols-2">
+  {% for a in world.actions %}
+    {% if not funnel or a.name not in (funnel.gates or []) or funnel_done %}
+      {{ m.action_form(world, a) }}
+    {% endif %}
+  {% endfor %}
+</div>
+
+<h2>World state</h2>
+{% for oid, obj in objects.items() %}{{ m.object_card(oid, obj) }}{% endfor %}
+{% endif %}
+
+<h2>Judging</h2>
+{{ m.approvals_panel(world, approvals) }}
+{{ m.events_panel(events) }}
+{{ m.reply_panel(world, reply) }}
+{% endblock %}

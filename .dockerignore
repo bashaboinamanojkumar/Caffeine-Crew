@@ -18,3 +18,7 @@ coverage
 .idea
 transcripts
 wiki
+# The FastAPI gyms build from their own context (docker-compose.gyms.yml); the app images never need them.
+personal-agent-gyms
+**/.venv
+**/__pycache__
