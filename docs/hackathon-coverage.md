@@ -266,6 +266,16 @@ Money tasks stop at a prepared, unpaid order; any payment attempt is blocked and
 
 Demo-critical items come first. Effort: S ≤ 30 min, M ≤ 90 min, L > 90 min.
 
+**Status at 15:25** (the coverage thread, on main):
+
+| Item | Status | Where |
+|---|---|---|
+| 3 (approval bound at click) | Done for the classic runner. The chat agent already had it. | `ff7b882` |
+| 4 (trust decisions in the trace) | Done, except the trace link in the UI | `c8bac64` |
+| 5 / 6 (before/after and adversarial scorecard) | Done offline: 3/6 → 6/6 (`npm run eval:offline`, `evals/bill-pay/RESULTS.md`). The live counterpart has not been run. | `ff7b882` |
+| 7 (bench field) | Written: `docs/bench-result.md` | — |
+| 2 (no double pay) | Partly done: one payment per invoice, plus an honest "submitted but not confirmed" message. Transaction-ID capture and reconciliation are still open. | `ff7b882` |
+
 | # | Action | Effort | Already covered by | Why |
 |---|---|---|---|---|
 | 1 | **Lock the demo run and the submission packet.** Reconnect ParaBank just before the pitch, set the cap to $50 and fill the payee allowlist, then do one full run in smol cloud with the traceroot key. Save the trace link, write the containment paragraph, and freeze the demo branch by ~16:15. | S | TEAM-PLAN (Teammate 1 and Teammate 3); session-expiry risk from the known-limitations thread (1797201106) | 30% + 15%: everything depends on one live run that is replayable and uses all three tools. traceroot has never been run against the cloud. |
