@@ -5,6 +5,10 @@
 .env
 .env.*
 !.env.example
+# Local key copies such as dot.env (also git-ignored).
+**/*.env
+# Event handouts. Credits.pdf holds redeemable codes.
+**/*.pdf
 npm-debug.log*
 *.log
 .DS_Store

@@ -1,0 +1,75 @@
+# syntax=docker/dockerfile:1
+# Web app image: Next.js UI + API (connect, runs, approvals, Photon/Primitive webhooks).
+#
+#   docker compose -f docker-compose.mine.yml up --build      # web app on http://localhost:3000
+#   docker build -f Dockerfile.mine -t personal-agent .       # same image, without compose
+#   docker run --rm -p 3000:3000 --env-file .env -v agent-data:/data personal-agent
+#
+# Stages: `runner` (the default, so keep it last) serves the web app. `cli` keeps the dev
+# dependencies (tsx), so `npm run chore|doctor|eval|connect` work in a container.
+#
+# API keys are never baked into the image: pass them at run time with --env-file.
+# Dockerfile.mine.dockerignore keeps .env, dot.env and the event PDFs out of the build context.
+
+ARG NODE_VERSION=24
+
+# ---- base: shared by every stage -----------------------------------------------------
+FROM node:${NODE_VERSION}-alpine AS base
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
+# Same uid/gid as the team Dockerfile (nextjs 1001 / nodejs 1001), so either image can use
+# the shared agent-data volume after the other one created it.
+RUN addgroup -S -g 1001 nodejs && adduser -S -u 1001 -G nodejs nextjs
+
+# ---- deps: install everything (dev deps are needed for `next build` and the CLI) ---------
+FROM base AS deps
+# Be patient with slow networks (e.g. event Wi-Fi).
+ENV npm_config_fetch_retries=5 \
+    npm_config_fetch_timeout=600000 \
+    npm_config_fetch_retry_maxtimeout=120000
+COPY package.json package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --no-audit --no-fund
+
+# ---- build: compile the app ------------------------------------------------------------
+FROM base AS build
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+RUN npm run build && rm -rf .next/cache
+
+# ---- cli: the terminal scripts (chore / doctor / eval / connect) --------------------------
+#   docker compose -f docker-compose.mine.yml --profile cli run --rm cli npm run chore -- pay-electric-bill
+# Runs as root like the team cli, but /data belongs to nextjs, so a volume that this stage
+# creates first stays writable for the web app.
+FROM build AS cli
+ENV NODE_ENV=production \
+    DATA_DIR=/data
+RUN mkdir -p /data && chown nextjs:nodejs /data
+CMD ["npm", "run", "doctor"]
+
+# ---- runner: the web app (default target) ----------------------------------------------
+FROM base AS runner
+ENV NODE_ENV=production \
+    PORT=3000 \
+    HOSTNAME=0.0.0.0 \
+    DATA_DIR=/data
+
+# next.config.ts sets output: "standalone": the server plus only the traced runtime
+# dependencies. Source files, scripts and anything else in the build context stay behind.
+COPY --from=build --chown=nextjs:nodejs /app/.next/standalone ./
+COPY --from=build --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=build --chown=nextjs:nodejs /app/public ./public
+
+# The JSON store (profiles, runs, approvals, lessons) lives here. Mount a volume to keep it.
+RUN mkdir -p /data && chown nextjs:nodejs /data
+VOLUME ["/data"]
+
+USER nextjs
+EXPOSE 3000
+
+# Any HTTP answer below 500 counts as up (a 401 from the APP_TOKEN gate is fine).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"
+
+# Standalone entrypoint; it reads PORT and HOSTNAME from the environment.
+CMD ["node", "server.js"]

@@ -1,0 +1,30 @@
+# Ignore file for builds from Dockerfile.mine. BuildKit reads <Dockerfile>.dockerignore next to the
+# Dockerfile and uses it instead of .dockerignore, so this name is what makes it apply.
+
+# Never send secrets or local state into the build context.
+**/.env
+**/.env.*
+!.env.example
+# Local key copies such as dot.env (also git-ignored).
+**/*.env
+.data
+
+# Event handouts. Credits.pdf holds redeemable codes.
+**/*.pdf
+
+# Rebuilt inside the image.
+**/node_modules
+.next
+next-env.d.ts
+tsconfig.tsbuildinfo
+
+# Not needed in the image.
+.git
+.gitignore
+Dockerfile*
+.dockerignore
+docker-compose*.yml
+*.log
+.DS_Store
+**/.DS_Store
+artifacts

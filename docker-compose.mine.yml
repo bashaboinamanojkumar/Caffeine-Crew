@@ -1,0 +1,58 @@
+# Run the web app in Docker, built from Dockerfile.mine.
+#
+#   docker compose -f docker-compose.mine.yml up --build      # http://localhost:${PORT:-3000}
+#   docker compose -f docker-compose.mine.yml down            # stop (data volume is kept)
+#   docker compose -f docker-compose.mine.yml down -v         # stop and wipe the data volume
+#   docker compose -f docker-compose.mine.yml --profile cli run --rm cli npm run chore -- pay-electric-bill
+#
+# Keys come from .env at run time (cp .env.example .env). They are never baked into the image.
+# PORT in .env picks the host port, the same as ./run.sh and docker-compose.yml. Inside the
+# container the app always listens on 3000.
+#
+# The agent-data volume is the same one docker-compose.yml uses (same project, same name).
+# Both images run as uid 1001 and keep the store at /data, so you can switch between them.
+# That also means `down -v` here wipes the team stack's data too.
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.mine
+      target: runner
+    image: personal-agent
+    ports:
+      - "${PORT:-3000}:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Listed here so a PORT, HOSTNAME or DATA_DIR in .env can't move them: `environment`
+      # wins over `env_file`.
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      DATA_DIR: /data
+    volumes:
+      # JSON store: Notte profile id, runs, approvals, lessons. Survives restarts and rebuilds.
+      - agent-data:/data
+    init: true
+    restart: unless-stopped
+
+  # The terminal path (chore / eval / connect / doctor). Run on demand, not on `up`.
+  cli:
+    build:
+      context: .
+      dockerfile: Dockerfile.mine
+      target: cli
+    image: personal-agent-cli
+    profiles: ["cli"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - agent-data:/data
+    init: true
+
+volumes:
+  agent-data:
