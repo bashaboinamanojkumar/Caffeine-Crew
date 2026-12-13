@@ -10,11 +10,11 @@ import type { Browser } from "./browser";
 import { runReactLoop, type Brain, type LoopOptions } from "./loop";
 import { postEvent, registerRun, unregisterRun, onStop, activeRuns } from "./chat";
 import { clearSecrets } from "./secrets";
-import { chatTask, defaultTarget, type ChatTaskId, type Target } from "./tasks";
+import { chatTask, defaultTarget, gymBase, type ChatTaskId, type Target } from "./tasks";
 import { billDebits } from "../gym/bank";
 
 export type ChatRunDeps = {
-  openBrowser?: (profileId: string) => Promise<{ browser: Browser; sessionId: string; viewerUrl: string }>;
+  openBrowser?: (profileId: string, runId: string) => Promise<{ browser: Browser; sessionId: string; viewerUrl: string }>;
   brain?: Brain;
   /** Does the final page confirm the task? Default: Notte's page check. */
   verify?: (sessionId: string, question: string) => Promise<boolean>;
@@ -24,13 +24,29 @@ export type ChatRunDeps = {
   maxSteps?: number;
 };
 
-async function defaultOpenBrowser(profileId: string) {
+/** Notte's cloud browser by default. CHAT_BROWSER=local uses this machine's Chrome (a visible window you can take over). */
+async function defaultOpenBrowser(profileId: string, runId: string) {
+  if (process.env.CHAT_BROWSER === "local") {
+    const { LocalBrowser } = await import("./local-browser");
+    const browser = await LocalBrowser.launch({ headless: process.env.CHAT_HEADLESS === "1" });
+    screens().set(runId, browser);
+    return { browser, sessionId: `local_${runId}`, viewerUrl: `/api/chat/screen?runId=${runId}` };
+  }
   const { NotteBrowser } = await import("./notte-browser");
   const { sessionId, viewerUrl } = await startAgentSession(profileId);
   return { browser: new NotteBrowser(sessionId), sessionId, viewerUrl };
 }
 
-async function defaultBrain() {
+/** Local browsers by run, so /api/chat/screen can mirror their latest screenshot. */
+const g = globalThis as typeof globalThis & { __reactAgentScreens?: Map<string, { lastScreenshot?: Buffer }> };
+export const screens = () => (g.__reactAgentScreens ??= new Map());
+
+async function defaultBrain(target: Target) {
+  // Rehearsal without model calls: a rule-based stand-in that only knows Bay Bank.
+  if (process.env.CHAT_BRAIN === "replay" && target === "gym") {
+    const { replayBrain } = await import("./replay-brain");
+    return replayBrain(gymBase());
+  }
   const { llmBrain } = await import("./brain");
   return llmBrain();
 }
@@ -72,8 +88,10 @@ async function execute(run: Run, taskId: ChatTaskId, target: Target, deps: ChatR
   try {
     await observe({ name: `chat.${taskId}`, type: "agent", userId: run.userId, sessionId: run.id }, async () => {
       patch({ traceId: getCurrentTraceId() });
-      const profileId = await (deps.profileId ?? (() => ensureProfile(run.userId)))();
-      const opened = await (deps.openBrowser ?? defaultOpenBrowser)(profileId);
+      // A local Chrome has no Notte profile.
+      const local = !deps.openBrowser && process.env.CHAT_BROWSER === "local";
+      const profileId = await (deps.profileId ?? (local ? async () => "local" : () => ensureProfile(run.userId)))();
+      const opened = await (deps.openBrowser ?? defaultOpenBrowser)(profileId, run.id);
       browser = opened.browser;
       patch({ sessionId: opened.sessionId, viewerUrl: opened.viewerUrl });
       onStop(run.id, () => browser?.close());
@@ -85,7 +103,7 @@ async function execute(run: Run, taskId: ChatTaskId, target: Target, deps: ChatR
         runId: run.id,
         task: t.task,
         browser,
-        brain: deps.brain ?? (await defaultBrain()),
+        brain: deps.brain ?? (await defaultBrain(target)),
         signal,
         lessons: lessonsFor(run.choreId),
         allowedHosts: t.allowedHosts,
@@ -131,6 +149,7 @@ async function execute(run: Run, taskId: ChatTaskId, target: Target, deps: ChatR
     await Promise.resolve(browser?.close()).catch(() => {});
     clearSecrets(run.id);
     unregisterRun(run.id);
+    setTimeout(() => screens().delete(run.id), 60_000);
     patch({ endedAt: now() });
   }
 
@@ -142,7 +161,7 @@ async function execute(run: Run, taskId: ChatTaskId, target: Target, deps: ChatR
     text: done.stopped ? "Stopped. The browser is closed and nothing more will be clicked." : done.status === "succeeded" ? `Done. ${done.summary ?? ""}` : `Not done: ${done.error ?? done.summary ?? "unknown error"}`,
   });
   await notify(`${done.status === "succeeded" ? "Done" : done.stopped ? "Stopped" : "Failed"}: ${t.title}. ${done.summary ?? done.error ?? ""}`).catch(() => {});
-  if (deps.learn !== false && !done.stopped) await learnFromRun(done).catch((e) => console.error("[learn]", e instanceof Error ? e.message : e));
+  if (deps.learn !== false && !done.stopped && done.steps.length > 0 && process.env.CHAT_BRAIN !== "replay") await learnFromRun(done).catch((e) => console.error("[learn]", e instanceof Error ? e.message : e));
   await flushTraces();
   return read().runs.find((r) => r.id === run.id)!;
 }

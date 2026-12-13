@@ -316,6 +316,31 @@ describe("asking the human", () => {
   });
 });
 
+describe("when stuck", () => {
+  it("asks the human after the same action fails three times, and passes their hint to the model", async () => {
+    const m = await load();
+    const bank = new FakeParaBank();
+    const bad = { tool: "click", input: { target: "#does-not-exist" } };
+    const r = await startRun(m, bank, [bad, bad, bad, (ctx) => ({ tool: "finish", input: { success: false, summary: ctx.notes.join(" ") } })]);
+    await until(() => m.chatEvents(r.runId).some((e) => e.kind === "ask" && e.text === "I'm stuck"));
+    const ask = m.chatEvents(r.runId).find((e) => e.text === "I'm stuck")!;
+    expect(ask.ui!.actions.map((a) => a.label)).toEqual(["Carry on", "Stop the run"]);
+    m.answerEvent(r.runId, ask.id, "submit", { hint: "use the Log In button" });
+    const run = await r.done;
+    expect(run.summary).toContain("use the Log In button");
+  });
+
+  it("'Stop the run' on the stuck card stops it", async () => {
+    const m = await load();
+    const bank = new FakeParaBank();
+    const bad = { tool: "click", input: { target: "#nope" } };
+    const r = await startRun(m, bank, [bad, bad, bad, bad]);
+    await until(() => m.chatEvents(r.runId).some((e) => e.text === "I'm stuck"));
+    m.answerEvent(r.runId, m.chatEvents(r.runId).find((e) => e.text === "I'm stuck")!.id, "cancel");
+    expect((await r.done).stopped).toBe(true);
+  });
+});
+
 describe("CAPTCHA hand-off", () => {
   it("pauses, hands the live view to the human, never asks the model, and resumes when the human is done", async () => {
     const m = await load();

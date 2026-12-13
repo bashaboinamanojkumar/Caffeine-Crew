@@ -45,7 +45,9 @@ export default function ChatPage() {
     return () => clearInterval(t);
   }, [refresh, live]);
   const count = state?.events.length ?? 0;
-  useEffect(() => endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }), [count]);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [count]);
 
   async function send(msg: string) {
     if (!msg.trim()) return;

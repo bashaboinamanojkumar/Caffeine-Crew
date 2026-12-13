@@ -131,6 +131,9 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
   let handoffs = 0;
   const reportedErrors = new Set<string>();
   let step = 0;
+  let failKey = "";
+  let failStreak = 0;
+  const hints: string[] = [];
 
   const checkStop = () => {
     if (o.signal?.aborted || isStopRequested(runId)) throw new StopError();
@@ -293,7 +296,7 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
     for (step = 1; step <= maxSteps; step++) {
       checkStop();
       if (stale || !page) await observeNow();
-      const notes = userNotesSince(runId, seenNotes).map((n) => n.text);
+      const notes = [...hints.splice(0), ...userNotesSince(runId, seenNotes).map((n) => n.text)];
       const siteError = page ? detectSiteError(page) : undefined;
       const decision = await brain.decide({ task: o.task, lessons: o.lessons ?? [], turns, page, siteError, notes, step, maxSteps });
       checkStop();
@@ -310,6 +313,33 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
       result = redact(runId, result);
       log(decision.tool, decision.input, result);
       turns.push({ decision, result });
+
+      // Stuck: the same action failed three times in a row. Ask the human instead of burning steps.
+      const r = result as { blocked?: boolean; error?: string; success?: boolean; message?: string } | undefined;
+      const failed = Boolean(r && (r.blocked || r.error || r.success === false));
+      const key = JSON.stringify([decision.tool, decision.input]);
+      failStreak = failed ? (key === failKey ? failStreak + 1 : 1) : 0;
+      failKey = failed ? key : "";
+      if (failStreak >= 3) {
+        failStreak = 0;
+        const why = String(r?.message ?? r?.error ?? "it keeps failing").slice(0, 200);
+        const surface = askToSurface(`stuck_${Date.now()}`, {
+          title: "I'm stuck",
+          reason: `I tried "${decision.tool}" three times and it keeps failing: ${why}. What should I do?`,
+          fields: [{ name: "hint", label: "Tell me what to try", kind: "text", optional: true }],
+          submitLabel: "Carry on",
+        });
+        surface.actions = [{ id: "submit", label: "Carry on" }, { id: "cancel", label: "Stop the run" }];
+        const ev = postEvent({ runId, role: "agent", kind: "ask", text: surface.title, ui: surface });
+        setStatus(runId, "waiting_input");
+        const a = await waitForAnswer(runId, ev.id, { signal: o.signal, pollMs, timeoutMs: o.waits?.answerTimeoutMs }).finally(() => setStatus(runId, "running"));
+        if (a.action === "cancel") {
+          await requestStop(runId, "chat");
+          throw new StopError();
+        }
+        if (a.action === "timeout") return { outcome: "error", error: `Stuck: ${why}`, steps: step };
+        hints.push(`You were stuck repeating ${decision.tool}. The human says: ${(a.action === "submit" && a.values.hint) || "try something different"}.`);
+      }
 
       if (decision.tool === "finish" && !(result as { error?: string })?.error) {
         const f = toolSchemas.finish.parse(decision.input);

@@ -23,8 +23,10 @@ export async function handleChatText(text: string, by = "web", deps?: ChatRunDep
   };
 
   if (isStopIntent(msg)) {
-    const n = await stopAll(by);
-    return say(n ? "Stopping now. Pending approvals are denied and the browser is closing." : "Nothing is running.");
+    if (!activeRuns().length) return say("Nothing is running.");
+    const out = say("Stopping now. Pending approvals are denied and the browser is closing.");
+    await stopAll(by);
+    return out;
   }
   // A bare "yes" never approves a payment from the chat box: the Approve button on the card does.
   const reply = parseApprovalReply(msg);

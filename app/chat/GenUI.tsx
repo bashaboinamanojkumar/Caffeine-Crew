@@ -60,6 +60,7 @@ export function GenUI({
           type={secret ? "password" : c.kind === "email" ? "email" : c.kind === "number" ? "number" : "text"}
           inputMode={c.kind === "otp" ? "numeric" : undefined}
           autoComplete={c.kind === "otp" ? "one-time-code" : c.kind === "secret" ? "current-password" : c.name === "username" ? "username" : "off"}
+          aria-label={c.label}
           placeholder={c.placeholder}
           value={values[c.name] ?? ""}
           onChange={(e) => set(c.name, e.target.value)}

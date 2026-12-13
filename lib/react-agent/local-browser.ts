@@ -25,6 +25,8 @@ export class LocalBrowser implements Browser {
     try {
       await fn();
       await this.page.waitForLoadState("domcontentloaded", { timeout: 10_000 }).catch(() => {});
+      // Keep the mirrored live view current between observations.
+      void this.page.screenshot({ type: "png" }).then((b) => (this.lastScreenshot = b)).catch(() => {});
       return { success: true };
     } catch (e) {
       return { success: false, message: e instanceof Error ? e.message.split("\n")[0] : String(e) };
