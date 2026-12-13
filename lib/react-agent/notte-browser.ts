@@ -18,7 +18,9 @@ export const PAGE_SCAN = `(() => {
       const selector = e.id ? '#' + CSS.escape(e.id) : e.name ? tag + '[name=' + q(e.name) + ']' : isBtn && e.value ? tag + '[value=' + q(e.value) + ']' : path(e);
       const label = (e.getAttribute('aria-label') || (e.labels && e.labels[0] && e.labels[0].innerText) || e.placeholder
         || (isBtn ? e.value || e.innerText : '') || (e.closest('tr,li,p,div') || e).innerText.split('\\n')[0] || e.name || '').trim();
-      const value = tag === 'select' ? 'options: ' + [...e.options].map((o) => o.text).slice(0, 8).join(' | ') : type === 'password' ? '' : String(e.value || '');
+      // Card data typed from the Wallet must never reach the model: blank anything that looks like a card field.
+      const cardish = /^cc-/.test(e.getAttribute('autocomplete') || '') || /(card|cc-?num|cvv|cvc|csc|security.?code|expir|exp-?(month|year|date))/i.test((e.name || '') + ' ' + (e.id || '') + ' ' + label);
+      const value = tag === 'select' ? (cardish && e.value ? 'selected: ••' : 'options: ' + [...e.options].map((o) => o.text).slice(0, 8).join(' | ')) : type === 'password' ? '' : cardish && e.value ? '••••' : String(e.value || '');
       return { selector, kind: isBtn ? 'button' : tag === 'select' ? 'select' : 'input', inputType: isBtn ? undefined : type, label: label.slice(0, 80), value: value.slice(0, 60) };
     });
   const checks = [
@@ -133,9 +135,12 @@ export class NotteBrowser implements Browser {
     return this.attr(ref, "(e.getAttribute('type') || '').toLowerCase()");
   }
 
+  /** Text the payment check reads. Hosted checkouts (Stripe) show the total inside a cross-origin iframe,
+   * which page JS can't read, so Notte's scrape (it walks iframes) is added to the main frame's text. */
   async pageText() {
     const r = await this.n.execute(this.sessionId, { type: "evaluate_js", code: PAGE_TEXT });
-    return String(jsData(r) ?? "");
+    const scraped = await this.n.scrape(this.sessionId, {}).catch(() => undefined);
+    return `${String(jsData(r) ?? "")}\n${String((scraped as { markdown?: string } | undefined)?.markdown ?? "")}`;
   }
 
   async saveLogin() {

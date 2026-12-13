@@ -7,10 +7,11 @@ import { read, update, id, now } from "../store";
 
 const API = "https://api.photon.codes/v1";
 
-export async function sendPhoton(text: string): Promise<void> {
-  const space = read().photonSpace ?? (config.photon.spaceId ? { spaceId: config.photon.spaceId } : undefined);
+/** Send a text. `to` picks the conversation (a reply goes back to the thread it came from); default: the last one seen. */
+export async function sendPhoton(text: string, to?: { spaceId: string; senderId?: string; conversationId?: string }): Promise<void> {
+  const space = to ?? read().photonSpace ?? (config.photon.spaceId ? { spaceId: config.photon.spaceId } : undefined);
   const mocked = config.photon.mock || !space;
-  update((db) => void db.messages.push({ id: id("msg"), channel: "photon", direction: "out", text, at: now(), mocked }));
+  update((db) => void db.messages.push({ id: id("msg"), channel: "photon", direction: "out", text, at: now(), mocked, conversationId: to?.conversationId }));
   if (mocked) {
     console.log(`[photon:mock] ${text.slice(0, 120)}`);
     return;
@@ -34,9 +35,19 @@ export async function sendPhoton(text: string): Promise<void> {
 
 /** Shape of the `message.received` webhook event we rely on (only the fields we read). */
 export type PhotonEvent = {
+  id?: string;
   type: string;
-  data?: { object?: { id?: string; space?: { id?: string }; receivedBy?: { id?: string }; content?: { text?: string }; sender?: { id?: string } } };
+  data?: { object?: { id?: string; space?: { id?: string }; receivedBy?: { id?: string }; content?: { text?: string }; sender?: { id?: string; address?: string; handle?: string; phoneNumber?: string } } };
 };
+
+/** The fields of an inbound text we act on. */
+export function parsePhotonInbound(evt: PhotonEvent): { text: string; from?: string; spaceId?: string; receivedBy?: string; eventId?: string } | undefined {
+  const msg = evt.data?.object;
+  const text = msg?.content?.text;
+  if (evt.type !== "message.received" || !text) return undefined;
+  const s = msg?.sender;
+  return { text, from: s?.phoneNumber ?? s?.address ?? s?.handle ?? s?.id, spaceId: msg?.space?.id, receivedBy: msg?.receivedBy?.id, eventId: msg?.id ?? evt.id };
+}
 
 /** Pull the text out of an inbound event and remember the conversation so updates go back to it. */
 export function recordPhotonInbound(evt: PhotonEvent): string | undefined {

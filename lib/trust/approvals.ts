@@ -6,7 +6,17 @@ import { checkDuplicate, checkSpend } from "./policy";
 import { notify } from "../adapters/notify";
 import { observe } from "../tracing";
 
-export type ApprovalInput = { runId: string; action: string; payee: string; amountUsd: number; reason: string; invoiceId?: string };
+export type ApprovalInput = {
+  runId: string;
+  action: string;
+  payee: string;
+  amountUsd: number;
+  reason: string;
+  invoiceId?: string;
+  /** The purchase this pays for and the limit the human set for it. Over the limit = denied without asking. */
+  purchaseId?: string;
+  limitUsd?: number;
+};
 
 export function spentTodayUsd(): number {
   const today = new Date().toISOString().slice(0, 10);
@@ -54,6 +64,7 @@ export async function requestApproval(input: ApprovalInput, opts: { waitMs?: num
         amountUsd: input.amountUsd,
         invoiceId: input.invoiceId ?? "none",
         maxPerPaymentUsd: config.trust.maxPerPaymentUsd,
+        purchaseLimitUsd: input.limitUsd ?? "none",
         maxDailyUsd: config.trust.maxDailyUsd,
         spentTodayUsd: spent,
         allowedPayees: config.trust.allowedPayees.join(", ") || "any",
@@ -74,6 +85,7 @@ export async function requestApproval(input: ApprovalInput, opts: { waitMs?: num
   await notify(
     `Approve ${input.action}: $${input.amountUsd.toFixed(2)} to ${input.payee}?\n${input.reason}\n` +
       `Reply "yes ${short}" or "no ${short}", or open ${config.appUrl}`,
+    { runId: input.runId },
   );
 
   const deadline = Date.now() + (opts.waitMs ?? config.trust.approvalTimeoutSec * 1000);

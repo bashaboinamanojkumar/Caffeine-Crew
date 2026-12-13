@@ -123,6 +123,7 @@ See [`.env.example`](.env.example). Required: `NOTTE_API_KEY`, `OPENAI_API_KEY`.
 | `PHOTON_API_KEY`, `PHOTON_PROJECT_ID`, `PHOTON_WEBHOOK_SECRET`, `PHOTON_SPACE_ID` | Messaging. Empty = mock |
 | `PRIMITIVE_API_KEY`, `PRIMITIVE_WEBHOOK_SECRET`, `PRIMITIVE_FROM`, `NOTIFY_EMAIL` | Email. Empty = mock |
 | `APP_URL` | Public URL used in messages |
+| `OWNER_PHONE` | Your phone number. Texts from it are obeyed (`NOTIFY_EMAIL` is the trusted email) |
 
 ## Sponsors
 
@@ -178,6 +179,32 @@ Verified live on Dec 13, 2026, against production APIs:
 - **LLM**: runs used `openai/gpt-5.4-mini` through OpenRouter (`LLM_BASE_URL`). The direct OpenAI path is the AI SDK default, but we didn't run it live because our key had no credits.
 
 Written from docs, **not run live**: **Photon** and **Primitive**, which are mocked without keys. Their webhook signature checks are unit tested.
+
+## Personal agent: one place for every channel
+
+`/` is the personal agent. On the left are your **Avatar** and **Wallet**. The middle shows the chat, then the agent's channels as tabs: **Email**, **SMS**, **Phone** and **Browser**. Each tab lists what the agent received and sent on that channel, or its browser runs. The live browser is on the right. The old pages are still at `/chat` (agent console) and `/classic`.
+
+- **Ask anywhere, get answers there.** Type in the chat, text the agent's Photon number, or email its Primitive address. Every message goes through one pipeline ([lib/inbound.ts](lib/inbound.ts)), and replies go back to the channel the request came from ([lib/conversations.ts](lib/conversations.ts)). Email replies stay in the same thread. Texts that need a password or code link to the app, because secrets never go over SMS or email.
+- **Only you.** Email and SMS are obeyed only when they come from the Avatar's contacts: `NOTIFY_EMAIL`, `OWNER_PHONE`, or senders you trust in the app. A stranger's message is listed as "ignored" with a **Trust sender** button, and nothing else happens. Retried webhook deliveries are dropped.
+- **Wallet = your Notte vault.** Logins and the card go into a [Notte vault](https://docs.notte.cc/features/vaults) ([lib/wallet.ts](lib/wallet.ts)). The app keeps only labels and the last 4 digits. The agent fills fields with `fill_from_wallet` and names the field, never the value:
+  - Logins use Notte's stand-ins, which the vault replaces inside the browser.
+  - Card values are read from the vault server-side and typed in directly, because the card stand-ins weren't replaced in our test on Dec 13, 2026. They're masked in logs and traces, the fill result never echoes them, and screenshots stop going to the model once a card is on the page.
+  - The agent can't type into a card field with the plain `fill` tool.
+- **Every purchase checks the Wallet and gets its own limit** ([lib/purchases.ts](lib/purchases.ts)):
+  - First the Wallet must hold a valid way to pay. A bank bill needs an account at that bank; anything else can use an unexpired card.
+  - Then you set a limit for this one purchase ("up to $40" in the request, or answer the question). It can't be over `MAX_PER_PAYMENT_USD` or under the bill amount.
+  - The payment still needs your approval, and an approval over the limit is refused without asking.
+- **Any website.** A request that isn't the built-in bill is planned by the model into a web task ([lib/router.ts](lib/router.ts)). Example: "Buy the cream on checkout.stripe.dev (Stripe test mode), up to $40" runs on Stripe's public test checkout with the test card `4242 4242 4242 4242`. Notte sees and fills the card fields inside Stripe's iframe, and the payment check reads the total from inside the iframe too.
+- **Notte secret proxy** (optional, see below): with `NOTTE_SECRET_PROXY_HOSTS` set (for example `@payments`), Wallet runs route those hosts through your tokenizer too.
+- **Phone calls** aren't wired: no voice provider is configured, so the Phone tab says so.
+
+To try it locally without sending real texts or emails:
+
+```bash
+PHOTON_MOCK=1 PRIMITIVE_MOCK=1 DATA_DIR=.data/dev npx next dev --webpack --port 3210
+```
+
+Inbound SMS and email need the webhooks on a public URL (`APP_URL`): `/api/photon/webhook` and `/api/primitive/webhook`.
 
 ## Chat agent and the Bay Bank gym
 

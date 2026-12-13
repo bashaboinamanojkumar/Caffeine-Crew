@@ -16,8 +16,11 @@ export function isSensitiveLabel(label: string): boolean {
 }
 
 /** Hard limits, checked before a human is even asked. Over-limit requests are denied outright. */
-export function checkSpend(req: PaymentRequest, spentTodayUsd: number, limits: Limits): Decision {
+export function checkSpend(req: PaymentRequest & { limitUsd?: number }, spentTodayUsd: number, limits: Limits): Decision {
   if (!Number.isFinite(req.amountUsd) || req.amountUsd < 0) return { ok: false, reason: "Amount must be a non-negative number." };
+  // The limit the human set for this one purchase (lib/purchases.ts) comes first: it is the tightest.
+  if (req.limitUsd !== undefined && req.amountUsd > req.limitUsd + 0.005)
+    return { ok: false, reason: `$${req.amountUsd.toFixed(2)} is over your limit of $${req.limitUsd.toFixed(2)} for this purchase.` };
   if (req.amountUsd > limits.maxPerPaymentUsd)
     return { ok: false, reason: `$${req.amountUsd} is over the per-payment limit of $${limits.maxPerPaymentUsd}.` };
   if (spentTodayUsd + req.amountUsd > limits.maxDailyUsd)

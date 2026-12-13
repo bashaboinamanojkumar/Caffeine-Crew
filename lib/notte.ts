@@ -89,13 +89,17 @@ export function agentProxies() {
   return [exit, secret];
 }
 
-/** Agent run: same profile, read-only (persist=false), short timeouts. */
-export async function startAgentSession(profileId: string) {
+/**
+ * Agent run: same profile, read-only (persist=false), short timeouts. With `vaultId` the session can fill
+ * the user's Wallet logins: a fill with Notte's stand-in value is swapped for the real one in the page.
+ */
+export async function startAgentSession(profileId: string, opts: { vaultId?: string } = {}) {
   const proxies = agentProxies();
   const s = await notte().sessions.start({
     ...base(),
     ...(proxies ? { proxies } : {}),
     profile: { id: profileId, persist: false },
+    ...(opts.vaultId ? { vault_id: opts.vaultId } : {}),
     idle_timeout_minutes: 5,
     max_duration_minutes: 20,
     tags: { purpose: "agent" },
