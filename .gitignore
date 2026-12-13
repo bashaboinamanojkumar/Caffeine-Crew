@@ -4,6 +4,7 @@ node_modules
 .env
 .env.*
 !.env.example
+dot.env
 *.log
 next-env.d.ts
 tsconfig.tsbuildinfo
