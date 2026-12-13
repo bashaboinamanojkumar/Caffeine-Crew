@@ -163,4 +163,45 @@ describe("chat agent: 'add all my card offers'", () => {
     expect(JSON.stringify(chat.chatEvents(runId))).not.toContain("rewards-demo");
     expect(JSON.stringify(run)).not.toContain("rewards-demo");
   }, 20_000);
+
+  it("with REWARDS_GYM_URL set, the judge is asked over HTTP; no answer means the run is not verified", async () => {
+    process.env.REWARDS_GYM_URL = "http://rewards.test";
+    const chat = await import("@/lib/react-agent/chat");
+    const { startChatRun } = await import("@/lib/react-agent/start");
+    const { rewardsReplayBrain } = await import("@/lib/react-agent/rewards-brain");
+    const fetcher = await (await import("@/lib/gym/html-browser")).inProcessGyms();
+    // The "remote" gym is our route handler behind a fake host; the judge is reached the same way.
+    let judgeUp = true;
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const req = new Request(input, init);
+      if (new URL(req.url).pathname.endsWith("/api/judge") && !judgeUp) throw new Error("down");
+      return fetcher(new Request(req.url.replace("http://rewards.test", "http://localhost:3000"), req));
+    }) as typeof fetch;
+    try {
+      for (const up of [true, false]) {
+        judgeUp = up;
+        const { HtmlBrowser } = await import("@/lib/gym/html-browser");
+        const b = new HtmlBrowser((r) => globalThis.fetch(r));
+        const started = startChatRun("add-offers", {
+          openBrowser: async () => ({ browser: b, sessionId: "local_test", viewerUrl: "" }),
+          profileId: async () => "local",
+          brain: rewardsReplayBrain(),
+          learn: false,
+          waits: { pollMs: 10, answerTimeoutMs: 5000, approvalWaitMs: 5000 },
+        });
+        const runId = started.run!.id;
+        const t = setInterval(() => {
+          for (const ev of chat.chatEvents(runId).filter((e) => e.kind === "ask" && !e.answer))
+            chat.answerEvent(runId, ev.id, "submit", { username: "demo", password: "rewards-demo" }, "test");
+        }, 10);
+        const run = await started.done!;
+        clearInterval(t);
+        if (up) expect(run).toMatchObject({ status: "succeeded" });
+        else expect(run).toMatchObject({ status: "failed", summary: expect.stringMatching(/unverified/) });
+      }
+    } finally {
+      globalThis.fetch = real;
+    }
+  }, 30_000);
 });

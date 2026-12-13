@@ -21,7 +21,7 @@ export function Roi() {
       <div className="roi-body">
         <div className="row roi-head">
           <h2 id="roi-title">What it saves you</h2>
-          {r.demo && <span className="tag">Demo data, measured on our practice gyms</span>}
+          {r.demo && <span className="tag">Demo data: scripted replay on our practice gyms</span>}
         </div>
         <div className="tiles">
           {tiles.map(([v, l]) => <div key={l} className="tile"><strong>{v}</strong><span>{l}</span></div>)}

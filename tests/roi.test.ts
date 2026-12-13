@@ -38,7 +38,7 @@ describe("ROI totals", () => {
 
   it("the landing-page section renders the demo label, the totals and each errand", () => {
     const html = renderToStaticMarkup(createElement(RoiSection));
-    expect(html).toContain("Demo data, measured on our practice gyms");
+    expect(html).toContain("Demo data: scripted replay on our practice gyms");
     for (const e of roi().errands) expect(html).toContain(e.title);
     expect(html).toContain(`$${totals(roi()).valueUsd}`);
   });

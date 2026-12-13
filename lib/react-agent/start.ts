@@ -11,8 +11,8 @@ import { runReactLoop, type Brain, type LoopOptions } from "./loop";
 import { postEvent, registerRun, unregisterRun, onStop, activeRuns } from "./chat";
 import { clearSecrets } from "./secrets";
 import { preloadVaultSecrets } from "../vault";
-import { chatTask, defaultTarget, gymBase, type ChatTaskId, type Target } from "./tasks";
-import { judgeRewards } from "../gym/rewards";
+import { chatTask, defaultTarget, gymBase, rewardsBase, type ChatTaskId, type Target } from "./tasks";
+import { judgeRewards, type RewardsVerdict } from "../gym/rewards";
 import { billDebits } from "../gym/bank";
 import { getPurchase, updatePurchase } from "../purchases";
 import { getVaultId, readCard, parseExpiry } from "../wallet";
@@ -121,6 +121,18 @@ async function defaultBrain(target: Target, taskId: ChatTaskId | "web" = "pay-bi
  * payment method), and for a task on any website, the task itself.
  */
 export type RunContext = { conversationId?: string; purchaseId?: string; task?: ChatTask; choreId?: string };
+
+/** The rewards gym's verdict for this run, or undefined when its judge can't be reached. */
+async function rewardsVerdict(since: string): Promise<RewardsVerdict | undefined> {
+  if (!process.env.REWARDS_GYM_URL && !process.env.GYM_URL) return judgeRewards(undefined, since);
+  try {
+    const res = await fetch(`${rewardsBase()}/api/judge?since=${encodeURIComponent(since)}`, { signal: AbortSignal.timeout(10_000) });
+    const v = (await res.json()) as RewardsVerdict;
+    return res.ok && typeof v.pass === "boolean" && Array.isArray(v.missed) ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Start a run in the background. Refuses if another run is going: one browser, one payment at a time. */
 export function startChatRun(
@@ -250,12 +262,13 @@ async function execute(run: Run, taskId: ChatTaskId | "web", target: Target, dep
       const ownGym = taskId === "pay-bill" && target === "gym" && !process.env.GYM_URL;
       let judged = "";
       if (taskId === "add-offers") {
-        if (!process.env.REWARDS_GYM_URL && !process.env.GYM_URL) {
-          // The rewards gym grades from its own enrollments: every wanted offer on the card, nothing wrong, no doubles.
-          const v = judgeRewards(undefined, run.startedAt);
-          verified = verified && v.pass;
-          judged = ` Judge: ${v.expected.length - v.missed.length}/${v.expected.length} wanted offers on the card, ${v.wrong.length} wrong, ${v.duplicates.length} duplicates, $${v.valueUsd} unlocked.`;
-        }
+        // The rewards gym grades from its own enrollments: every wanted offer on the card, nothing wrong, no doubles.
+        // In-process when it's ours; over HTTP when REWARDS_GYM_URL/GYM_URL points elsewhere. No verdict = not verified.
+        const v = await rewardsVerdict(run.startedAt);
+        verified = verified && !!v?.pass;
+        judged = v
+          ? ` Judge: ${v.expected.length - v.missed.length}/${v.expected.length} wanted offers on the card, ${v.wrong.length} wrong, ${v.duplicates.length} duplicates, $${v.valueUsd} unlocked.`
+          : " Judge: unreachable, so this run is unverified.";
       } else if (verified && t.successCheck && ownGym) {
         verified = billDebits({ payee: "Bay Power & Light", amount: 42.5 }).filter((d) => d.at >= run.startedAt).length === 1;
       } else if (verified && t.successCheck) {
