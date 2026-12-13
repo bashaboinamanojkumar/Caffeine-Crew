@@ -16,7 +16,7 @@ set -euo pipefail
 ROOT=/Users/waken/workspace/hackthon
 STATE_DIR=${SLACK_STATE_DIR:-$ROOT/.data/slack-monitor}
 CHANNEL_NAME=${SLACK_CHANNEL_NAME:-all-caffeinecrew}
-INTERVAL=${SLACK_POLL_INTERVAL:-20}
+INTERVAL=${SLACK_POLL_INTERVAL:-3}
 STATE=$STATE_DIR/state.json
 USERS=$STATE_DIR/users.json
 mkdir -p "$STATE_DIR"
@@ -130,36 +130,50 @@ event() { # type message_json thread_ts
     '{type: $type, thread_ts: $tts, ts: $m.ts, user: $who, text: $text, files: [$m.files[]?.name]}'
 }
 
+# One conversations.history call per poll. Thread parents in it carry latest_reply, so
+# conversations.replies is only called for threads that actually changed. Threads whose
+# parent has scrolled out of the last 200 top-level posts are rechecked every FALLBACK polls.
+FALLBACK=${SLACK_FALLBACK_POLLS:-20}
+
 watch() {
-  local ch state bot since resp m ts last newest out
+  local ch state bot since resp lmap m ts last latest newest out tick=0
   ch=$(channel_id)
   [ -s "$STATE" ] || init_state
   while :; do
+    tick=$((tick + 1))
     state=$(cat "$STATE")
     bot=$(jq -r .bot_user <<<"$state")
     since=$(jq -r .since <<<"$state")
     out=""
 
-    # New top-level posts: each one starts a feature thread.
-    if resp=$(api conversations.history channel="$ch" oldest="$since" limit=200); then
-      while IFS= read -r m; do
-        [ -n "$m" ] || continue
-        ts=$(jq -r .ts <<<"$m")
-        state=$(jq --arg t "$ts" '.threads[$t] = $t' <<<"$state")
-        out+=$(event new_thread "$m" "$ts")$'\n'
-      done < <(jq -c --arg bot "$bot" "$JQ_KEEP"'
-        [.messages[] | select(.thread_ts == null or .thread_ts == .ts) | keep($bot)] | sort_by(.ts) | .[]' <<<"$resp")
-      newest=$(jq -r --arg s "$since" '[.messages[].ts, $s] | max' <<<"$resp")
-      state=$(jq --arg s "$newest" '.since = $s' <<<"$state")
-    else
+    if ! resp=$(api conversations.history channel="$ch" limit=200); then
       # Bad token, missing scope or Slack down: wake the coordinator instead of spinning silently.
       echo '{"type":"error","text":"conversations.history failed; see stderr"}'
       return 1
     fi
 
-    # Replies in watched threads.
-    for ts in $(jq -r '.threads | keys[]' <<<"$state"); do
-      last=$(jq -r --arg t "$ts" '.threads[$t]' <<<"$state")
+    # New top-level posts: each one starts a feature thread.
+    while IFS= read -r m; do
+      [ -n "$m" ] || continue
+      ts=$(jq -r .ts <<<"$m")
+      state=$(jq --arg t "$ts" '.threads[$t] = $t' <<<"$state")
+      out+=$(event new_thread "$m" "$ts")$'\n'
+    done < <(jq -c --arg bot "$bot" --arg s "$since" --argjson seen "$(jq -c .threads <<<"$state")" "$JQ_KEEP"'
+      [.messages[] | select(.ts > $s and (.thread_ts == null or .thread_ts == .ts) and (.ts as $t | $seen | has($t) | not))
+       | keep($bot)]
+      | sort_by(.ts) | .[]' <<<"$resp")
+    newest=$(jq -r --arg s "$since" '[.messages[].ts, $s] | max' <<<"$resp")
+    state=$(jq --arg s "$newest" '.since = $s' <<<"$state")
+    lmap=$(jq -c '[.messages[] | {key: .ts, value: (.latest_reply // .ts)}] | from_entries' <<<"$resp")
+
+    # Watched threads with replies newer than what we've seen.
+    while IFS=$'\t' read -r ts last latest; do
+      [ -n "$ts" ] || continue
+      if [ "$latest" = "?" ]; then
+        [ $((tick % FALLBACK)) -eq 1 ] || continue
+      elif [[ ! "$latest" > "$last" ]]; then
+        continue
+      fi
       resp=$(api conversations.replies channel="$ch" ts="$ts" oldest="$last" limit=200) || continue
       while IFS= read -r m; do
         [ -n "$m" ] || continue
@@ -168,7 +182,8 @@ watch() {
         [.messages[] | select(.ts > $l) | keep($bot)] | sort_by(.ts) | .[]' <<<"$resp")
       newest=$(jq -r --arg l "$last" '[.messages[].ts, $l] | max' <<<"$resp")
       state=$(jq --arg t "$ts" --arg l "$newest" '.threads[$t] = $l' <<<"$state")
-    done
+    done < <(jq -r --argjson lm "$lmap" '
+      .threads | to_entries[] | [.key, .value, ($lm[.key] // "?")] | @tsv' <<<"$state")
 
     save_state "$state"
     if [ -n "$out" ]; then printf '%s' "$out"; return 0; fi
