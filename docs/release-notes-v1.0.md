@@ -129,7 +129,6 @@ The money is always fake. Never point the agent at a real account or a real card
 - **Storage and access are demo-grade.** The store is a JSON file, there are no user accounts, and `APP_TOKEN` is one shared secret.
 - **Notte profiles don't save IndexedDB**, so sites that keep the login there look logged out on the next run.
 - **Touch input in the live view** has only been tested in headless Chromium, not on a physical phone.
-- **`package.json` still says `0.1.0`**, so `/api/health` reports `0.1.0`.
 
 ## What's coming
 

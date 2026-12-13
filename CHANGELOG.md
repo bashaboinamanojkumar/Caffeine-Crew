@@ -59,6 +59,7 @@ Work that is not on `main` yet. Nothing here is in v1.0.0.
 - Lessons from the trace now live in the memory store; the old lessons list migrates once (`6c0dca7`).
 - The settings drawer is a shell of tabs (`ad6d468`).
 - Notte's `solve_captchas` is off (`1b1c3a8`).
+- The version is 1.0.0 in `package.json`, so `GET /api/health` reports `1.0.0`.
 
 ### Fixed
 
