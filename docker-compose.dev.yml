@@ -1,0 +1,26 @@
+# Development stack: bind-mount the source, run `next dev` with live reload.
+#
+#   docker compose -f docker-compose.dev.yml up
+#
+# node_modules lives in a named volume so the container's Linux binaries never clobber a
+# host install (and vice versa).
+
+services:
+  app:
+    image: node:24-alpine
+    working_dir: /app
+    command: sh -c "npm install --no-audit --no-fund && npm run dev"
+    env_file:
+      - .env
+    environment:
+      DATA_DIR: /app/.data
+      NEXT_TELEMETRY_DISABLED: "1"
+      WATCHPACK_POLLING: "true"
+    ports:
+      - "${PORT:-3000}:3000"
+    volumes:
+      - ./:/app
+      - dev-node-modules:/app/node_modules
+
+volumes:
+  dev-node-modules:

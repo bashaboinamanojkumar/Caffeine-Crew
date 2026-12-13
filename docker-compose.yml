@@ -1,0 +1,41 @@
+# The app in Docker. `./run.sh` wraps this and prints the URL.
+#
+#   docker compose up -d --build        web app on http://localhost:3000
+#   docker compose --profile cli run --rm cli npm run chore -- pay-electric-bill
+#
+# Secrets come from .env, which is never baked into the image. With no keys the app still
+# runs: approvals and messages are mocked (see lib/config.ts).
+
+services:
+  app:
+    build:
+      context: .
+      target: runner
+    image: personal-agent-boilerplate:latest
+    env_file:
+      - .env
+    environment:
+      # Keep the JSON store on the named volume, not in the image layer.
+      DATA_DIR: /data
+    ports:
+      - "${PORT:-3000}:3000"
+    volumes:
+      - agent-data:/data
+    restart: unless-stopped
+
+  # The terminal path (chore / eval / connect / doctor). Run on demand, not on `up`.
+  cli:
+    build:
+      context: .
+      target: cli
+    image: personal-agent-boilerplate-cli:latest
+    profiles: ["cli"]
+    env_file:
+      - .env
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - agent-data:/data
+
+volumes:
+  agent-data:

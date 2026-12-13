@@ -8,3 +8,7 @@ node_modules
 next-env.d.ts
 tsconfig.tsbuildinfo
 artifacts
+
+# OS noise.
+.DS_Store
+**/.DS_Store
