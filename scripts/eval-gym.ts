@@ -132,7 +132,7 @@ async function runCase(raw: unknown): Promise<Output> {
     return {
       usage,
       costUsd: Number(usd(usage).toFixed(4)),
-      traceId: getCurrentTraceId(),
+      traceId: /^0+$/.test(getCurrentTraceId() ?? "0") ? undefined : getCurrentTraceId(),
       outcome: r.outcome,
       success: r.finished?.success,
       summary: r.finished?.summary,

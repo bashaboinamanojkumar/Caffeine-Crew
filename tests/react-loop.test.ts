@@ -330,6 +330,38 @@ describe("when stuck", () => {
     expect(run.summary).toContain("use the Log In button");
   });
 
+  it("counts retries as the same action even when the model's note changes", async () => {
+    const m = await load();
+    const bank = new FakeParaBank();
+    const retry = (n: number) => ({ tool: "click", input: { target: "#nope", note: `try ${n}` } });
+    const r = await startRun(m, bank, [retry(1), retry(2), retry(3), retry(4)]);
+    await until(() => m.chatEvents(r.runId).some((e) => e.text === "I'm stuck"));
+    m.answerEvent(r.runId, m.chatEvents(r.runId).find((e) => e.text === "I'm stuck")!.id, "cancel");
+    expect((await r.done).stopped).toBe(true);
+  });
+
+  it("a fill aimed at a field that isn't there is blocked at once, with the closest real field", async () => {
+    const m = await load();
+    const bank = new FakeParaBank();
+    const r = await startRun(m, bank, [{ tool: "fill", input: { target: "#login\\.username", value: "x" } }, { tool: "finish", input: { success: false, summary: "done" } }]);
+    await r.done;
+    const step = m.read().runs.find((x) => x.id === r.runId)!.steps.find((s) => s.tool === "fill")!;
+    expect(step.output).toMatchObject({ blocked: true });
+    expect(String((step.output as { message: string }).message)).toMatch(/No field matches .*Did you mean .*username/);
+  });
+
+  it("the same successful fill three times in a row is no progress either", async () => {
+    const m = await load();
+    const bank = new FakeParaBank();
+    const again = { tool: "fill", input: { target: 'input[name="username"]', value: "demo" } };
+    const r = await startRun(m, bank, [again, again, again, { tool: "finish", input: { success: false, summary: "ok" } }]);
+    await until(() => m.chatEvents(r.runId).some((e) => e.text === "I'm stuck"));
+    const ask = m.chatEvents(r.runId).find((e) => e.text === "I'm stuck")!;
+    expect(String(ask.ui!.components[0] && "text" in ask.ui!.components[0] ? ask.ui!.components[0].text : "")).toContain("isn't getting me anywhere");
+    m.answerEvent(r.runId, ask.id, "submit", {});
+    await r.done;
+  });
+
   it("'Stop the run' on the stuck card stops it", async () => {
     const m = await load();
     const bank = new FakeParaBank();

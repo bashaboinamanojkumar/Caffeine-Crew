@@ -36,7 +36,7 @@ function loginSteps(target: Target) {
   and the same password placeholder in both password fields. Click "Register".
 - If the site says the username exists, ask_user for another username (reuse the same password placeholder).
 - If the login fails ("could not be verified"), ask once more; after two failures, finish with success=false.
-- If registering shows "An internal error has occurred", try once more with the username plus two digits; if it fails again,
+- If registering shows "An internal error has occurred", try once more (reload the register page, fill every field again) with the username plus two digits; if it fails again,
   finish with success=false and say the bank's server is failing.
 - When you see "Accounts Overview" or "Welcome", call save_login.`;
 }

@@ -20,7 +20,7 @@ import { config } from "../config";
 import type { Browser, PageState } from "./browser";
 import { askInputSchema, askToSurface, handoffSurface, type AskInput } from "./genui";
 import { postEvent, waitForAnswer, requestStop, isStopRequested, userNotesSince, StopError } from "./chat";
-import { hasPlaceholder, redact, resolveSecrets } from "./secrets";
+import { MASK, hasPlaceholder, redact, resolveSecrets } from "./secrets";
 import { detectCaptcha, detectSiteError, isPasswordField } from "./detect";
 import { observe as traced, updateCurrentSpan } from "../tracing";
 
@@ -189,6 +189,19 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
     }
   }
 
+  /** A fill or select aimed at a field that isn't there: say so at once, and name the fields that are. */
+  async function missingField(target: string) {
+    if ((await browser.labelFor(target)) !== undefined) return undefined;
+    const listed = (page?.fields ?? []).filter((f) => f.kind !== "button").map((f) => f.selector);
+    const last = (s: string) => s.replace(/\\/g, "").split(/[.#[\]="' ]+/).filter(Boolean).pop()?.toLowerCase() ?? "";
+    const key = last(target);
+    const near = key ? listed.filter((s) => last(s) === key || s.replace(/\\/g, "").toLowerCase().includes(key)) : [];
+    return {
+      blocked: true,
+      message: `No field matches "${target}".${near.length ? ` Did you mean ${near.slice(0, 3).join(" or ")}?` : ""} Fields on this page: ${listed.slice(0, 30).join(", ") || "none"}.`,
+    };
+  }
+
   async function gateClick(target: string) {
     const label = await browser.labelFor(target);
     if (label === undefined) return { blocked: true, message: `No element matches "${target}". Use a selector exactly as listed in the latest observation.` };
@@ -225,13 +238,15 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
       }
       case "fill": {
         const { target, value } = input as { target: string; value: string };
+        const missing = await missingField(target);
+        if (missing) return missing;
         if (isPasswordField(await browser.inputTypeFor(target)) && !hasPlaceholder(value))
           return { blocked: true, message: "Passwords only come from the human. Call ask_user with a secret field and fill the placeholder it returns." };
         return redact(runId, await browser.fill(target, resolveSecrets(runId, value)));
       }
       case "select": {
         const { target, option } = input as { target: string; option: string };
-        return await browser.select(target, option);
+        return (await missingField(target)) ?? (await browser.select(target, option));
       }
       case "click": {
         const target = input.target as string;
@@ -324,18 +339,29 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
       log(decision.tool, decision.input, result);
       turns.push({ decision, result });
 
-      // Stuck: the same action failed three times in a row. Ask the human instead of burning steps.
+      // A fill doesn't trigger a new observation, so keep the field's value current in the page the
+      // model sees. Otherwise it reads the old, empty field and fills it again and again.
       const r = result as { blocked?: boolean; error?: string; success?: boolean; message?: string } | undefined;
+      if ((decision.tool === "fill" || decision.tool === "select") && r?.success && page) {
+        const { target, value, option } = decision.input as { target: string; value?: string; option?: string };
+        const f = page.fields.find((x) => x.selector === target);
+        if (f) f.value = decision.tool === "select" ? `selected: ${option}` : hasPlaceholder(value ?? "") ? MASK : String(value ?? "").slice(0, 60);
+      }
+
+      // Stuck: the same action three times in a row, failing or not, is no progress. Ask the human
+      // instead of burning steps. The model's note changes on every retry, so it isn't part of the action.
       const failed = Boolean(r && (r.blocked || r.error || r.success === false));
-      const key = JSON.stringify([decision.tool, decision.input]);
-      failStreak = failed ? (key === failKey ? failStreak + 1 : 1) : 0;
-      failKey = failed ? key : "";
-      if (failStreak >= 3) {
+      const { note: _note, ...same } = decision.input as Record<string, unknown>;
+      const key = decision.tool === "observe" ? "" : JSON.stringify([decision.tool, same]);
+      failStreak = key && key === failKey ? failStreak + 1 : 1;
+      failKey = key;
+      if (key && failStreak >= 3) {
         failStreak = 0;
-        const why = String(r?.message ?? r?.error ?? "it keeps failing").slice(0, 200);
+        failKey = "";
+        const why = failed ? `it keeps failing: ${String(r?.message ?? r?.error ?? "no reason given").slice(0, 200)}` : "it isn't getting me anywhere";
         const surface = askToSurface(`stuck_${Date.now()}`, {
           title: "I'm stuck",
-          reason: `I tried "${decision.tool}" three times and it keeps failing: ${why}. What should I do?`,
+          reason: `I did "${decision.tool}" three times in a row and ${why}. What should I do?`,
           fields: [{ name: "hint", label: "Tell me what to try", kind: "text", optional: true }],
           submitLabel: "Carry on",
         });
