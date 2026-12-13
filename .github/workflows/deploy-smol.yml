@@ -1,0 +1,54 @@
+# Deploy the app to smol cloud on every push to main, or on demand from the Actions tab.
+#
+# Setup, once: store your .env as the DOT_ENV repository secret (see smol/README.md):
+#   gh secret set DOT_ENV < .env
+# It must hold SMOL_CLOUD_TOKEN (or SMOL_MACHINES_API_KEY) and SMOL_APP_TOKEN, so every deploy
+# reuses the same machine, URL and login token.
+name: Deploy to smol
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Deploys share one machine, so run one at a time. A newer push waits for the running deploy.
+concurrency:
+  group: smol-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash # adds -o pipefail, so a failed deploy fails the job even through tee
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Write .env from the DOT_ENV secret
+        env:
+          DOT_ENV: ${{ secrets.DOT_ENV }}
+        run: |
+          if [ -z "$DOT_ENV" ]; then
+            echo "::error::Missing the DOT_ENV secret. Run: gh secret set DOT_ENV < .env"
+            exit 1
+          fi
+          umask 077
+          printf '%s\n' "$DOT_ENV" > .env
+          # Mask every key, token and secret on its own, so no value can reach the log.
+          { grep -E '^[A-Z0-9_]*(KEY|TOKEN|SECRET|PASSWORD)[A-Z0-9_]*=.' .env || true; } |
+            cut -d= -f2- | sed -e "s/^[\"']//" -e "s/[\"']\$//" |
+            while IFS= read -r value; do echo "::add-mask::$value"; done
+
+      - name: Deploy
+        id: deploy
+        run: |
+          ./smol/cloud.sh | tee deploy.log
+          url=$(sed -n 's/^  URL: *//p' deploy.log | tail -n 1)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Deployed ${GITHUB_SHA::7} to smol: $url" >> "$GITHUB_STEP_SUMMARY"

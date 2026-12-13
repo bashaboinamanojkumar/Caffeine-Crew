@@ -196,6 +196,8 @@ app_token() {
   APP_LOGIN_TOKEN="${SMOL_APP_TOKEN:-${APP_TOKEN:-}}"
   [ -n "$APP_LOGIN_TOKEN" ] && return 0
   [ "${1:-}" = generate ] || return 0
+  # In CI a generated token would be lost with the runner and change on every deploy.
+  [ -z "${CI:-}" ] || die "set SMOL_APP_TOKEN (or APP_TOKEN) in the CI environment"
   APP_LOGIN_TOKEN=$(openssl rand -hex 16 2>/dev/null || head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
   printf '\n# Login token for the smol cloud app: ./smol/cloud.sh open logs you in with it.\nSMOL_APP_TOKEN=%s\n' \
     "$APP_LOGIN_TOKEN" >>.env

@@ -74,6 +74,23 @@ Anyone with the URL reaches the app, so it is gated by `APP_TOKEN`. If `.env` ha
 screen, so it is safe in a recording. Photon and Primitive webhooks stay open at
 `<url>/api/photon/webhook` and `<url>/api/primitive/webhook`, and they check their signatures.
 
+### Deploy on every push to main
+
+[`.github/workflows/deploy-smol.yml`](../.github/workflows/deploy-smol.yml) runs `./smol/cloud.sh` on
+every push to `main`, and from the Actions tab with "Run workflow". One deploy runs at a time.
+
+Setup, once. Deploy from your laptop first, so `.env` holds `SMOL_APP_TOKEN`, then store the whole
+`.env` as one repository secret:
+
+```bash
+gh secret set DOT_ENV < .env
+```
+
+Update the secret the same way whenever `.env` changes. The workflow masks every `*KEY*`, `*TOKEN*`,
+`*SECRET*` and `*PASSWORD*` value in its log. CI never generates a login token: without one in
+`DOT_ENV` the deploy stops, so the URL's token can't change behind your back. Pushing a workflow file
+needs the `workflow` scope on your GitHub login: `gh auth refresh -h github.com -s workflow`.
+
 Other commands:
 
 ```bash
