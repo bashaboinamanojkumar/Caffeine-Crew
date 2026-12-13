@@ -52,3 +52,14 @@ describe("accountMismatch: a pinned account catches changed bank details", () =>
     expect(checkSpend({ payee: "Hatchwork Studio", amountUsd: 10 }, 0, { maxPerPaymentUsd: 50, maxDailyUsd: 100, allowedPayees: allow })).toEqual({ ok: true }));
   it("parses the pin as digits", () => expect(parsePayee(" Hatchwork Studio # 44-71 ")).toEqual({ name: "Hatchwork Studio", account: "4471" }));
 });
+
+describe("pageMismatch: the approved amount must be the order total when the page shows one", () => {
+  const checkout = "BayMarket checkout\nBrevia kettle  1 x $46.99\n[x] 2-year protection plan $12.99\nSubtotal $59.98\nShipping $0.00\nTotal $59.98";
+  it("refuses an approval for the item line when the total is higher", () =>
+    expect(pageMismatch(checkout, "BayMarket", 46.99)).toMatch(/total is \$59\.98, not the approved \$46\.99/));
+  it("accepts the total", () => expect(pageMismatch(checkout, "BayMarket", 59.98)).toBeUndefined());
+  it("ignores 'Total balance' on an accounts page", () =>
+    expect(pageMismatch("Bay Bank\nPay Bay Power & Light 42.50\nTotal balance\n$1,234.00", "Bay Power & Light", 42.5)).toBeUndefined());
+  it("reads 'Order total: $1,202.97'", () =>
+    expect(pageMismatch("BayMarket\nOrder total: $1,202.97", "BayMarket", 1202.97)).toBeUndefined());
+});

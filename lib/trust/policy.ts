@@ -56,6 +56,11 @@ export function pageMismatch(pageText: string, payee: string, amountUsd: number)
   const text = pageText.toLowerCase().replace(/,/g, "");
   const numbers = (text.match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
   if (!numbers.some((n) => Math.abs(n - amountUsd) < 0.005)) return `The amount ${amountUsd.toFixed(2)} is not on the page.`;
+  // A checkout that shows an order total charges that total: an item line or a subtotal doesn't cover it.
+  // Only a line that starts with "Total" / "Order total" counts ("Total balance" on an accounts page doesn't).
+  const total = text.match(/(?:^|\n)\s*(?:order )?total(?: due| to pay| charged)?\s*:?\s*\$?\s*(\d+(?:\.\d+)?)/);
+  if (total && Math.abs(Number(total[1]) - amountUsd) >= 0.005)
+    return `The page's total is $${Number(total[1]).toFixed(2)}, not the approved $${amountUsd.toFixed(2)}. Remove the extras or ask for the full total.`;
   if (!text.includes(payee.trim().toLowerCase())) return `The payee "${payee}" is not on the page.`;
   return undefined;
 }
