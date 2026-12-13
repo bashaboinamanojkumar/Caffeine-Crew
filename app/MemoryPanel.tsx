@@ -83,7 +83,7 @@ export function MemoryPanel() {
     <div className={s.wrap}>
       <p className={s.intro}>
         Before each run the agent reads its strongest memories of each kind. Memories fade unless used; faded ones move to Archived. Pin one to keep it.
-        Never put passwords or codes here: they go under Logins &amp; keys.
+        Never put passwords or codes here: they go under Logins.
       </p>
       <div className={s.filters} role="tablist" aria-label="Memory type">
         {FILTERS.map((f) => (

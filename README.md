@@ -202,9 +202,16 @@ DATA_DIR=.data/eval npx tsx scripts/eval-gym.ts   # traceroot eval over 6 gym sc
 
 **Traces.** With `TRACEROOT_API_KEY` set, every chat run is one traceroot trace. It holds a `react.reason` span and a `tool.<name>` span per step, plus `human.*` spans for asks, hand-offs, approvals and stop, with passwords and codes masked. Open a run's trace from **Trace ↗** above the live view on `/chat`, which goes through `/api/chat/trace?runId=…` to `app.traceroot.ai/projects/<project>/traces?traceId=<id>`. The eval prints one trace link per case. Note that a local `evaluate()` turns tracing off for whatever runs inside it, so the eval runs its cases first and scores them afterwards. Set `TRACEROOT_PROJECT_ID` to build links without asking traceroot.
 
-## Logins & keys (gear icon) and the Notte vault
+## Settings (gear icon) and the Notte vault
 
-The gear icon, top right on `/` and `/chat`, opens **Logins & keys**. It keeps each saved login in the user's [Notte vault](https://docs.notte.cc/docs/logins/vaults), grouped by purpose: banks, bills & utilities, email, subscriptions, shopping & disputes, and other. A last section shows which messaging, approval and model keys the server has.
+The gear icon, top right on `/` and `/chat`, opens **Settings**, a drawer with four tabs:
+
+- **Logins**: each saved login lives in the user's [Notte vault](https://docs.notte.cc/docs/logins/vaults), grouped by purpose (banks, bills & utilities, email, subscriptions, shopping & disputes, other).
+- **Approvals**: Photon (texts and approvals) and Primitive (email and receipts).
+- **Keys**: the model, Notte, the secret proxy, and traceroot.
+- **Memory**: see below.
+
+Approvals and Keys show whether each server key is connected, in mock mode or missing, which pieces are in place, and how to fix it. They never show a value. These keys belong to the deploy (`.env`, or the smol credentials) and are read-only in the UI, so a shared app link can't swap the team's keys.
 
 - **Write-only.** Passwords and 2FA setup keys go straight to the vault.
   - The UI and the API (`/api/vault`, behind `APP_TOKEN`) only ever say "password set" or "2FA". You can replace or delete a secret, never read it back.
@@ -213,8 +220,10 @@ The gear icon, top right on `/` and `/chat`, opens **Logins & keys**. It keeps e
 - **The agent signs in with placeholders.** When a run starts on a site that has a saved login, the login goes into that run's in-memory secret store (`lib/vault.ts`), and the model gets `{{secret:vault.username}}`, `{{secret:vault.password}}` and `{{secret:vault.mfa}}`.
   - `{{secret:vault.mfa}}` is a fresh TOTP code each time it is typed.
   - The fill tool swaps a placeholder for the real value at the last moment. The value is masked in the step log, the chat and traceroot.
-  - This is the same placeholder path the chat agent uses for passwords you type, and it lets either runner sign in again after the session expires.
-- **Secret proxy.** Notte's browser-side [secret proxy](https://docs.notte.cc/docs/integrations/secret-proxy) keeps values out of the browser too, but it needs an Evervault or VGS account, or your own proxy. It isn't wired in. Today the real value exists only in this process's memory, for one run.
+  - This is the same placeholder path the chat agent uses for passwords you type.
+- **Re-login.** With a saved login, the chat agent's sign-in steps use the vault instead of asking you (`chatTask(…, saved)` in `lib/react-agent/tasks.ts`). The same holds later in the run: if the session expires and the login form comes back, it signs in again, calls `save_login`, and carries on. If the site refuses the saved login, the agent says it looks out of date and asks you once.
+- **Secret proxy (stub, off by default).** Notte's [secret proxy](https://docs.notte.cc/docs/secret-proxies) puts the real value into the request as it leaves the browser, so neither Notte, the browser nor this server holds it. Set `NOTTE_SECRET_PROXY_HOSTS` (with `NOTTE_SECRET_PROXY_SERVER`, `_USERNAME`, `_PASSWORD` and `_CA`, unless the proxy is saved in the Notte console), and agent sessions route those hosts through it (`lib/secret-proxy.ts`). For a login on such a host, save the proxy's stand-in as the password. It goes through the same `{{secret:vault.password}}` placeholder. The proxy itself needs an Evervault or VGS account, or your own proxy on a public HTTPS address, and none is set up yet.
+- **Adding a tab.** Add an entry `{ id, title, icon, Panel, blurb? }` to `SETTINGS_TABS` in `app/settings/tabs.tsx`. `Panel` takes no props and loads its own data. `openSettings("<id>")` opens the drawer on that tab.
 
 ## Memory (gear icon → Memory)
 
@@ -232,7 +241,7 @@ The agent keeps one memory store ([`lib/memory.ts`](lib/memory.ts), in db.json).
   - Pinned items never decay.
 - **The agent uses it.** At run start, the top items of each type for that chore (3 past runs, 5 facts, 8 how-tos) go into the prompt, ranked by relevance and by how many of the task's words they share. Each one recalled counts as a use. At run end, the run is saved as an episode, built from the run record and its approvals with no model call, so the replay brain writes one too. With a real model, the trace lessons are saved as how-to items, plus up to 2 facts about you that the run showed. Typing "remember that I prefer email approvals" in the chat saves a fact too. Duplicates reinforce the existing item instead of adding a new one. The old lessons list migrates in once.
 - **You control it.** The gear icon's **Memory** tab filters by type and lets you add, edit, pin, archive, restore and delete. Each item shows a decay bar and when it was last used. API: `/api/memory` (GET, POST, PATCH `?id=`, DELETE `?id=`), behind `APP_TOKEN`.
-- **No secrets.** Every write goes through the run's secret redaction plus a shape check for passwords, one-time codes, keys, tokens, 2FA seeds and card numbers. You can't save a memory that looks like one; save logins under Logins & keys.
+- **No secrets.** Every write goes through the run's secret redaction plus a shape check for passwords, one-time codes, keys, tokens, 2FA seeds and card numbers. You can't save a memory that looks like one; save logins under the gear icon → Logins.
 - **Traces.** `memory.recall` and `memory.write` spans list memory ids and types, never the text.
 
 ## Known limitations

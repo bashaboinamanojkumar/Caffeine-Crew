@@ -38,7 +38,7 @@ export async function handleChatText(text: string, by = "web", deps?: ChatRunDep
     return say(reply.approve ? "To approve, tap Approve on the payment card. It shows the exact payee and amount." : "To deny, tap Deny on the payment card, or say stop.");
   const fact = REMEMBER.exec(msg)?.[1]?.trim();
   if (fact) {
-    if (holdsSecret(fact)) return say("I won't keep passwords, codes or keys in memory. Save logins under the gear icon → Logins & keys.");
+    if (holdsSecret(fact)) return say("I won't keep passwords, codes or keys in memory. Save logins under the gear icon → Logins.");
     addMemory({ type: "semantic", content: fact.charAt(0).toUpperCase() + fact.slice(1), source: "user", userId: "me" });
     return say(`Remembered under Facts & preferences${active ? ", and passed it to the agent" : ""}. Change it any time: gear icon → Memory.`);
   }

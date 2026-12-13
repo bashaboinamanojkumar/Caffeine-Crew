@@ -5,7 +5,7 @@
 //   PATCH   /api/memory?id=mem_…   { content?, type?, pinned?, importance?, archived? }
 //   DELETE  /api/memory?id=mem_…
 // Memory never holds a password, one-time code or key: a user write that looks like one is refused, so it
-// can't be stored masked and silently useless. Saved logins belong in the vault (Logins & keys).
+// can't be stored masked and silently useless. Saved logins belong in the vault (gear → Logins).
 import { ARCHIVE_BELOW, HALF_LIFE_DAYS, MEMORY_TYPES, addMemory, deleteMemory, holdsSecret, listMemories, updateMemory, view, type MemoryType } from "@/lib/memory";
 
 export const runtime = "nodejs";
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 const isType = (v: unknown): v is MemoryType => typeof v === "string" && (MEMORY_TYPES as readonly string[]).includes(v);
 const bad = (error: string, status = 400) => Response.json({ error }, { status });
-const SECRET = "That looks like a password, code or key. Memory never keeps those: save logins under Logins & keys instead.";
+const SECRET = "That looks like a password, code or key. Memory never keeps those: save logins under the gear icon → Logins instead.";
 
 export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
