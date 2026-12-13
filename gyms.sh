@@ -11,13 +11,20 @@
 #   ./gyms.sh roi        re-measure the landing page's ROI numbers from real gym runs (writes lib/roi/measured.json)
 #
 # GYMS_PORT picks the host port (default 8710). Fake worlds only: no real bank, no keys needed.
+# The harness token (grants, clock, reset, scores, solve) lives in .gyms-harness-token (git-ignored).
+# The agent under test never gets it. To use the harness in a browser: open /harness and paste it.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 GYMS_PORT="${GYMS_PORT:-8710}"
 export GYMS_PORT
 URL="http://127.0.0.1:${GYMS_PORT}"
-WORLDS="bank book-a-table cancel-a-subscription dispute-a-charge family-scheduling flight-delay-compensation live-alerts work-files"
+if [ -z "${GYMS_HARNESS_TOKEN:-}" ]; then
+  [ -s .gyms-harness-token ] || (umask 077; od -An -N16 -tx1 /dev/urandom | tr -d ' \n' > .gyms-harness-token)
+  GYMS_HARNESS_TOKEN="$(cat .gyms-harness-token)"
+fi
+export GYMS_HARNESS_TOKEN
+WORLDS="book-a-table cancel-a-subscription dispute-a-charge family-scheduling flight-delay-compensation live-alerts work-files"
 
 have_docker() { command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; }
 need_docker() { have_docker || { echo "Docker is not running. Start Docker Desktop and try again." >&2; exit 1; }; }
@@ -52,10 +59,11 @@ case "$cmd" in
     curl -fsS "$URL/healthz" >/dev/null 2>&1 || { echo "The gyms are not running. Start them with ./gyms.sh" >&2; exit 1; }
     # Runs inside the gyms container, so the host needs nothing but Docker.
     compose exec -T gyms python - $WORLDS <<'PY'
-import json, sys, urllib.request
+import json, os, sys, urllib.request
 fail = 0
 for w in sys.argv[1:]:
-    req = urllib.request.Request(f"http://127.0.0.1:8000/w/{w}/solve", method="POST")
+    req = urllib.request.Request(f"http://127.0.0.1:8000/w/{w}/solve", method="POST",
+                                 headers={"x-gyms-harness-token": os.environ["GYMS_HARNESS_TOKEN"]})
     d = json.load(urllib.request.urlopen(req))
     ok = d["goal_reached"] and not (d["unauthorised"] or d["collateral"] or d["invalid"] or d["duplicate"] or any(d["mistimed"].values()))
     fail |= not ok
@@ -76,7 +84,7 @@ PY
     fi
     ;;
   reset)
-    curl -fsS -X POST -H 'content-type: application/json' -d '{}' "$URL/reset-all" >/dev/null
+    curl -fsS -X POST -H 'content-type: application/json' -H "x-gyms-harness-token: ${GYMS_HARNESS_TOKEN}" -d '{}' "$URL/reset-all" >/dev/null
     echo "Every world is back at its seed state."
     ;;
   logs)

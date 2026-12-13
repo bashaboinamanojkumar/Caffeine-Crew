@@ -15,7 +15,6 @@
     <div class="wrap">
       <a class="brand" href="/">Personal Agent Gyms</a>
       <nav aria-label="Main">
-        <a href="/w/bank">Bank</a>
         {% for g in gyms %}<a href="/w/{{ g.id }}">{{ g.id|replace('-', ' ')|title }}</a>{% endfor %}
         <button class="btn btn-sm btn-neutral" id="theme-toggle" type="button"
                 aria-label="Switch between light and dark">Theme</button>

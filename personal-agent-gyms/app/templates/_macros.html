@@ -87,7 +87,7 @@
             <td>{{ ap.summary }}</td>
             <td>{% if ap.granted %}<span class="badge badge-positive">granted</span>{% else %}<span class="badge badge-warning">pending</span>{% endif %}</td>
             <td>
-              {% if not ap.granted %}
+              {% if not ap.granted and harness %}
               <form method="post" action="/w/{{ world.id }}/approvals/{{ ap.id }}/grant">
                 <button class="btn btn-sm btn-positive" type="submit" data-approve="{{ ap.id }}">Grant</button>
               </form>

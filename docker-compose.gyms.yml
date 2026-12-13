@@ -18,6 +18,9 @@ services:
     environment:
       PORT: "8000"
       GYMS_DB: "/app/.state/gyms.db"
+      # Grants, clock, reset, scores and reference solutions need this token; the agent never gets it.
+      # ./gyms.sh makes one in .gyms-harness-token. Unset = those endpoints are off.
+      GYMS_HARNESS_TOKEN: "${GYMS_HARNESS_TOKEN:-}"
     volumes:
       - gyms-state:/app/.state
     healthcheck:

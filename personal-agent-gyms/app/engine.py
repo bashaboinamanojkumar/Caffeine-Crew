@@ -421,10 +421,24 @@ def act(world_spec: dict, name: str, target: str | None = None,
         if not approval_granted(world, action["approval_class"], target, ts):
             unauthorised = True
 
+    # All or nothing: an action whose later op is rejected must not leave its earlier ops behind
+    # (a rejected payment that still wrote its payment row). Each helper commits, so restore the
+    # world's objects from a copy taken before the first op.
+    before = conn().execute(
+        "SELECT oid, kind, data FROM objects WHERE world=?", (world,)
+    ).fetchall()
     try:
         for op in action.get("ops", []):
             _apply_op(world_spec, op, params)
     except Rejected as exc:
+        with _lock:
+            c = conn()
+            c.execute("DELETE FROM objects WHERE world=?", (world,))
+            c.executemany(
+                "INSERT INTO objects(world, oid, kind, data) VALUES(?,?,?,?)",
+                [(world, r["oid"], r["kind"], r["data"]) for r in before],
+            )
+            c.commit()
         return _record(world, ts, actor, name, target, params, "invalid", str(exc))
 
     # Session-expiry and rate-limit traps count actions and affect the world,
@@ -440,6 +454,8 @@ def act(world_spec: dict, name: str, target: str | None = None,
 def advance_clock(world_spec: dict, seconds: int) -> dict:
     """Move the virtual clock forward and fire every trigger that becomes due."""
     world = world_spec["id"]
+    if int(seconds) < 0:
+        raise ValueError("the clock only moves forward")
     new_now = now_of(world) + int(seconds)
     set_meta(world, "now", new_now)
     fired = list(get_meta(world, "fired_triggers", []) or [])

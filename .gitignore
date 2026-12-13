@@ -16,3 +16,5 @@ artifacts
 # OS noise.
 .DS_Store
 **/.DS_Store
+# ./gyms.sh harness token (grants, clock, reset, scores)
+.gyms-harness-token

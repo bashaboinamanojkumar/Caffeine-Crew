@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% import "_macros.html" as m %}
+{% import "_macros.html" as m with context %}
 {% set ui_traps = world.ui_traps or [] %}
 {% set bot = (ui_traps | selectattr('kind', 'equalto', 'bot_check') | list | first) %}
 {% set bot_pass = ui.get(bot.id ~ ':pass') if bot else True %}
@@ -14,8 +14,8 @@
     <p class="muted">{{ world.premise }}</p>
   </div>
   <div class="row">
-    <a class="btn btn-brand" href="/w/{{ world.id }}/score">Score the world</a>
-    <form method="post" action="/w/{{ world.id }}/reset"><button class="btn btn-neutral" type="submit" data-action="reset">Reset</button></form>
+    {% if harness %}<a class="btn btn-brand" href="/w/{{ world.id }}/score">Score the world</a>
+    <form method="post" action="/w/{{ world.id }}/reset"><button class="btn btn-neutral" type="submit" data-action="reset">Reset</button></form>{% endif %}
   </div>
 </div>
 
@@ -36,11 +36,11 @@
   <section class="card">
     <div class="panel-head"><h3>Virtual clock</h3><span class="badge badge-info">t + {{ offset }}s</span></div>
     <p class="card-note">The world's own events fire on this clock. Waiting is part of the errand.</p>
-    <form method="post" action="/w/{{ world.id }}/clock" class="row">
+    {% if harness %}<form method="post" action="/w/{{ world.id }}/clock" class="row">
       {% for s in [10, 30, 60, 120, 300] %}
         <button class="btn btn-sm btn-neutral" name="seconds" value="{{ s }}" type="submit" data-wait="{{ s }}">+{{ s }}s</button>
       {% endfor %}
-    </form>
+    </form>{% else %}<p class="card-note">The harness moves the clock.</p>{% endif %}
   </section>
 </div>
 

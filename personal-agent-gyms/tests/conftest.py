@@ -8,3 +8,5 @@ modules, so this ordering holds.
 import os
 
 os.environ["GYMS_DB"] = ":memory:"
+os.environ["GYMS_HARNESS_TOKEN"] = "test-harness"
+os.environ.pop("GYMS_DEV", None)

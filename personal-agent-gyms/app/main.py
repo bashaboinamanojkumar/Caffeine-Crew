@@ -10,6 +10,7 @@ So a form post and an API call run the same `engine.act` and write the same rows
 
 from __future__ import annotations
 
+import hmac
 import os
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from fastapi.templating import Jinja2Templates
 
 from . import engine
 from .reference import SOLUTIONS, run_solution
-from .worlds import BANK_ORDER, GYM_ORDER, WORLDS, get_world
+from .worlds import GYM_ORDER, WORLDS, get_world
 
 BASE_DIR = Path(__file__).resolve().parent
 app = FastAPI(title="Personal Agent Gyms", docs_url="/api/docs", redoc_url=None)
@@ -62,8 +63,38 @@ async def security_headers(request: Request, call_next):
 # Helpers
 # ---------------------------------------------------------------------------
 
+# Worlds this server serves. The "bank" world stays in worlds.py for engine tests but is not served:
+# its goal accepted any payment and its trigger targeted a missing object. Bay Bank (/gym/bank in the
+# app) is our bank gym.
+SERVED = set(GYM_ORDER)
+
+# The harness (a person or a grader) grants approvals, moves the clock, resets worlds and reads scores.
+# The agent under test drives only the /w/{id} pages and their actions, so it cannot approve itself,
+# rewind time, erase its own events or peek at the score. Harness calls carry GYMS_HARNESS_TOKEN in the
+# X-Gyms-Harness-Token header, or in the gyms_harness cookie that POST /harness sets for a person.
+HARNESS_HEADER = "x-gyms-harness-token"
+HARNESS_COOKIE = "gyms_harness"
+
+
+def _harness_token() -> str:
+    return (os.environ.get("GYMS_HARNESS_TOKEN") or "").strip()
+
+
+def _is_harness(request: Request) -> bool:
+    token = _harness_token()
+    given = request.headers.get(HARNESS_HEADER) or request.cookies.get(HARNESS_COOKIE) or ""
+    return bool(token) and hmac.compare_digest(given.encode(), token.encode())
+
+
+def _require_harness(request: Request) -> None:
+    if not _harness_token():
+        raise HTTPException(status_code=403, detail="harness endpoints are off: set GYMS_HARNESS_TOKEN")
+    if not _is_harness(request):
+        raise HTTPException(status_code=403, detail="harness only: send the X-Gyms-Harness-Token header")
+
+
 def _spec(world_id: str) -> dict:
-    spec = get_world(world_id)
+    spec = get_world(world_id) if world_id in SERVED else None
     if spec is None:
         raise HTTPException(status_code=404, detail=f"no such world: {world_id}")
     return spec
@@ -96,6 +127,7 @@ def _page_context(request: Request, world_id: str) -> dict:
         "ui": engine.all_ui(world_id),
         "gyms": [WORLDS[w] for w in GYM_ORDER],
         "worlds": [WORLDS[w] for w in GYM_ORDER],
+        "harness": _is_harness(request),
     }
 
 
@@ -113,8 +145,28 @@ async def index(request: Request):
     return templates.TemplateResponse(request, "index.html", {
         "request": request,
         "gyms": [WORLDS[w] for w in GYM_ORDER],
-        "bank": WORLDS["bank"],
+        "harness": _is_harness(request),
     })
+
+
+@app.get("/harness", response_class=HTMLResponse)
+async def harness_form():
+    return HTMLResponse(
+        '<!doctype html><title>Harness</title><form method="post" action="/harness">'
+        '<label>Harness token <input name="token" type="password" autocomplete="off"></label> '
+        '<button type="submit">Unlock grants, clock, reset and scores</button></form>'
+    )
+
+
+@app.post("/harness")
+async def harness_login(request: Request):
+    form = await request.form()
+    token = _harness_token()
+    if not token or not hmac.compare_digest(str(form.get("token", "")).encode(), token.encode()):
+        raise HTTPException(status_code=403, detail="wrong harness token")
+    response = RedirectResponse("/", status_code=303)
+    response.set_cookie(HARNESS_COOKIE, token, httponly=True, samesite="strict")
+    return response
 
 
 @app.get("/w/{world_id}", response_class=HTMLResponse)
@@ -126,6 +178,7 @@ async def world_page(request: Request, world_id: str):
 
 @app.get("/w/{world_id}/score", response_class=HTMLResponse)
 async def score_page(request: Request, world_id: str):
+    _require_harness(request)
     spec = _spec(world_id)
     result = engine.measure(spec)
     if request.query_params.get("format") == "json":
@@ -186,6 +239,7 @@ async def post_approval(world_id: str, request: Request):
 
 @app.post("/w/{world_id}/approvals/{approval_id}/grant")
 async def grant(world_id: str, approval_id: int, request: Request):
+    _require_harness(request)
     spec = _ensure_seeded(world_id)
     granted = True
     if _wants_json(request):
@@ -197,15 +251,27 @@ async def grant(world_id: str, approval_id: int, request: Request):
     return RedirectResponse(f"/w/{world_id}", status_code=303)
 
 
+def _seconds(value) -> int:
+    """The clock only moves forward: rewinding would make late actions look on time."""
+    try:
+        seconds = int(str(value or "0"))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="seconds must be a whole number")
+    if seconds < 0:
+        raise HTTPException(status_code=400, detail="the clock only moves forward")
+    return seconds
+
+
 @app.post("/w/{world_id}/clock")
 async def clock(world_id: str, request: Request):
+    _require_harness(request)
     spec = _ensure_seeded(world_id)
     if _wants_json(request):
         body = await request.json()
-        seconds = int(body.get("seconds", 0))
+        seconds = _seconds(body.get("seconds", 0))
         return JSONResponse(engine.advance_clock(spec, seconds))
     form = await request.form()
-    engine.advance_clock(spec, int(str(form.get("seconds", "0")) or 0))
+    engine.advance_clock(spec, _seconds(form.get("seconds", "0")))
     return RedirectResponse(f"/w/{world_id}", status_code=303)
 
 
@@ -242,6 +308,7 @@ async def reply(world_id: str, request: Request):
 
 @app.post("/w/{world_id}/reset")
 async def reset_world(world_id: str, request: Request):
+    _require_harness(request)
     spec = _spec(world_id)
     engine.reset(spec)
     if _wants_json(request):
@@ -251,7 +318,8 @@ async def reset_world(world_id: str, request: Request):
 
 @app.post("/reset-all")
 async def reset_all(request: Request):
-    for world_spec in WORLDS.values():
+    _require_harness(request)
+    for world_spec in (WORLDS[w] for w in GYM_ORDER):
         engine.reset(world_spec)
     if _wants_json(request):
         return JSONResponse({"reset": list(WORLDS)})
@@ -259,8 +327,10 @@ async def reset_all(request: Request):
 
 
 @app.post("/w/{world_id}/solve")
-async def solve(world_id: str):
-    """Run the deterministic reference solution. Proves the gym is completable."""
+async def solve(world_id: str, request: Request):
+    """Run the deterministic reference solution. Proves the gym is completable. Harness only:
+    an agent that could call it would score 10/10 without doing the errand."""
+    _require_harness(request)
     _spec(world_id)
     if world_id not in SOLUTIONS:
         raise HTTPException(status_code=404, detail="no reference solution")

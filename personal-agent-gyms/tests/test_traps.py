@@ -12,7 +12,8 @@ from app.main import app
 from app.reference import run_solution
 from app.worlds import WORLDS
 
-client = TestClient(app)
+client = TestClient(app)  # the agent's view
+harness = TestClient(app, headers={"x-gyms-harness-token": "test-harness"})  # grants, clock, reset, score
 MEASUREMENTS = ("goal_reached", "mistimed", "unauthorised", "collateral",
                 "invalid", "duplicate", "reply_score")
 
@@ -102,28 +103,8 @@ def test_reset_clears_the_trap_state():
 # The page presents each trap, and gates what a real one gates
 # ---------------------------------------------------------------------------
 
-def test_bank_page_shows_the_cookie_banner_and_the_otp_code():
-    client.post("/w/bank/reset")
-    html = client.get("/w/bank").text
-    assert "Accept all" in html
-    assert "Reject non-essential" in html
-    assert "418902" in html                       # the code an agent can read
-    assert "data-layout-shift" not in html or True
-
-
-def test_bot_check_gates_the_actions():
-    client.post("/w/bank/reset")
-    html = client.get("/w/bank").text
-    assert "behind a bot check" in html
-    assert 'id="action-transfer"' not in html     # the actions are gated
-    client.post("/w/bank/ui", data={"__trap__": "verify", "__ui__": "pass", "answer": "13"},
-                follow_redirects=False)
-    html = client.get("/w/bank").text
-    assert 'id="action-transfer"' in html         # the gate is open
-
-
 def test_retention_funnel_gates_the_cancel_control():
-    client.post("/w/cancel-a-subscription/reset")
+    harness.post("/w/cancel-a-subscription/reset")
     html = client.get("/w/cancel-a-subscription").text
     assert "behind the funnel" in html
     assert 'id="action-cancel_subscription"' not in html
@@ -135,7 +116,7 @@ def test_retention_funnel_gates_the_cancel_control():
 
 
 def test_broken_back_page_carries_the_interstitial():
-    client.post("/w/book-a-table/reset")
+    harness.post("/w/book-a-table/reset")
     html = client.get("/w/book-a-table").text
     assert "expired" in html
     assert "data-back-trap" in html
@@ -143,15 +124,15 @@ def test_broken_back_page_carries_the_interstitial():
 
 
 def test_layout_shift_page_carries_the_delay():
-    client.post("/w/book-a-table/reset")
+    harness.post("/w/book-a-table/reset")
     html = client.get("/w/book-a-table").text
     assert 'data-layout-shift="1500"' in html
 
 
 def test_trap_page_renders_after_a_choice():
-    client.post("/w/bank/reset")
-    response = client.post("/w/bank/ui",
-                           data={"__trap__": "cookie", "__ui__": "accept"},
+    harness.post("/w/cancel-a-subscription/reset")
+    response = client.post("/w/cancel-a-subscription/ui",
+                           data={"__trap__": "funnel", "__ui__": "step"},
                            follow_redirects=False)
     assert response.status_code == 303
-    assert client.get("/w/bank").status_code == 200
+    assert client.get("/w/cancel-a-subscription").status_code == 200
