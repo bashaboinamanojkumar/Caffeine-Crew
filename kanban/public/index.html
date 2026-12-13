@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caffeine-Crew · Hackathon Board</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--col:#eef0f3;--line:#d9dde3;--text:#1f2328;--muted:#5f6670;--accent:#1a73e8;--red:#d93025;--amber:#b06000;--green:#188038}
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:var(--text);font-size:15px}
+button,select,input,textarea{font-family:Arial,Helvetica,sans-serif;font-size:15px;color:var(--text)}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 20px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+h1{font-size:36px;line-height:1.1;margin:0;font-weight:bold}
+.pills{display:flex;gap:8px;flex-wrap:wrap}
+.pill{border:1px solid var(--line);border-radius:999px;padding:6px 12px;background:#fff;font-size:14px;white-space:nowrap}
+.pill b{font-size:16px}
+.pill.warn{border-color:var(--amber);color:var(--amber)} .pill.bad{border-color:var(--red);color:var(--red)} .pill.ok{border-color:var(--green);color:var(--green)}
+.spacer{flex:1}
+button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 12px;cursor:pointer}
+button:hover{background:#f1f3f4}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover{background:#1765cc}
+button.danger{color:var(--red);border-color:#f1b5b0}
+select,input,textarea{border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:#fff}
+nav.tabs{display:flex;gap:4px;padding:12px 20px 0;align-items:flex-end;flex-wrap:wrap}
+nav.tabs button{white-space:nowrap}
+nav.tabs > button{border-radius:8px 8px 0 0;border-bottom-color:transparent;background:transparent}
+nav.tabs button.on{background:var(--panel);font-weight:bold;border-color:var(--line);border-bottom-color:var(--panel);margin-bottom:-1px}
+nav.tabs .right{margin-left:auto;display:flex;gap:8px;align-items:center;padding-bottom:6px}
+main{padding:0 20px 40px}
+section.view{display:none;background:var(--panel);border:1px solid var(--line);border-radius:0 8px 8px 8px;padding:16px}
+section.view.on{display:block}
+.muted{color:var(--muted)} .small{font-size:13px}
+.team{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:16px}
+.member{border:1px solid var(--line);border-top:6px solid var(--mc);border-radius:10px;padding:12px 14px;background:#fff}
+.member h3{margin:0 0 4px;font-size:20px;display:flex;justify-content:space-between;gap:8px}
+.member .row{margin-top:8px;font-size:14px;line-height:1.35}
+.member .tag{font-size:12px;font-weight:bold;color:var(--muted);text-transform:uppercase;margin-right:6px}
+.bar{height:8px;background:var(--col);border-radius:4px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--mc)}
+.board{display:grid;grid-template-columns:repeat(5,minmax(230px,1fr));gap:12px;overflow-x:auto;padding-bottom:4px}
+.col{background:var(--col);border-radius:10px;padding:10px;min-height:320px}
+.col h2{font-size:17px;margin:2px 4px 10px;display:flex;justify-content:space-between}
+.col.drop{outline:3px dashed var(--accent);outline-offset:-3px}
+.card{background:#fff;border:1px solid var(--line);border-left:6px solid var(--mc,#9aa0a6);border-radius:8px;padding:10px;margin-bottom:8px;cursor:grab;position:relative}
+.card:hover{box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.card.crit{box-shadow:inset 0 0 0 2px #f4b4ae}
+.card .t{font-weight:bold;margin:6px 0;line-height:1.3}
+.card .meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px}
+.badge{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12px;background:#fafafa;white-space:nowrap}
+.badge.p0{border-color:#f1b5b0;color:var(--red);background:#fdf0ef} .badge.p1{border-color:#f6d9a8;color:var(--amber);background:#fef7e8}
+.badge.crit{background:var(--red);color:#fff;border-color:var(--red)}
+.badge.who{color:#fff;border-color:transparent;background:var(--mc,#9aa0a6)}
+.badge.bad{color:var(--red);border-color:#f1b5b0} .badge.warn{color:var(--amber);border-color:#f6d9a8}
+.card .adv{position:absolute;right:6px;bottom:6px;padding:2px 8px;font-size:13px}
+.card .time{font-size:13px;color:var(--muted);margin-top:6px}
+.empty{color:var(--muted);font-size:13px;text-align:center;padding:16px 4px}
+.diagram{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:16px;background:#fff}
+.diagram h3{margin:0 0 8px;font-size:20px;display:flex;align-items:center;gap:8px}
+.diagram .svg{overflow-x:auto;text-align:center}
+.diagram .svg svg{max-width:100%;height:auto}
+.diagram .err{color:var(--red);white-space:pre-wrap;font-size:13px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:4px 0 10px}
+.algo{background:#f8f9fb;border:1px solid var(--line);border-radius:10px;padding:12px 16px;font-size:14px;line-height:1.5;margin-bottom:16px}
+.algo ol{margin:6px 0 0 18px;padding:0}
+dialog{border:1px solid var(--line);border-radius:12px;padding:0;width:min(640px,94vw);box-shadow:0 10px 40px rgba(0,0,0,.2)}
+dialog::backdrop{background:rgba(32,33,36,.35)}
+dialog form{padding:18px 20px}
+dialog h2{margin:0 0 12px;font-size:24px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px 14px}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);font-weight:bold}
+label.inline{flex-direction:row;align-items:center;gap:8px;font-weight:normal;color:var(--text)}
+.full{grid-column:1/-1}
+textarea{min-height:70px;resize:vertical}
+textarea.code{font-family:Menlo,Consolas,monospace;font-size:13px;min-height:260px}
+.actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;align-items:center}
+.actions .left{margin-right:auto}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#202124;color:#fff;padding:12px 18px;border-radius:10px;font-size:15px;max-width:90vw;display:none;z-index:50;line-height:1.4}
+#toast.bad{background:var(--red)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#9aa0a6;margin-right:6px;vertical-align:middle}
+.dot.on{background:var(--green)}
+@media (max-width:700px){h1{font-size:28px}.grid2,.grid3{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Caffeine-Crew · Hackathon Board</h1>
+  <div class="pills" id="pills"></div>
+  <div class="spacer"></div>
+  <span class="pill" id="sync"><span class="dot"></span>local</span>
+</header>
+<nav class="tabs" id="tabs">
+  <button data-tab="board" class="on">Board</button>
+  <button data-tab="plan">Plan &amp; diagrams</button>
+  <button data-tab="diagrams">Architecture</button>
+  <div class="right">
+    <select id="filter" title="Show cards for"></select>
+    <button id="btnPlan" class="primary" title="Assign every open card to the 3 teammates in parallel and timebox it">⚡ Auto-plan</button>
+    <button id="btnNew">+ Card</button>
+    <button id="btnSettings">Settings</button>
+  </div>
+</nav>
+<main>
+  <section class="view on" id="view-board">
+    <div class="team" id="team"></div>
+    <div class="board" id="board"></div>
+  </section>
+  <section class="view" id="view-plan">
+    <div class="algo" id="algo"></div>
+    <div class="diagram"><h3>Timeline: three parallel lanes</h3><div class="legend">Red = critical path · Grey = done · Highlighted = in progress · Line = now</div><div class="svg" id="gantt"></div></div>
+    <div class="diagram"><h3>Dependency graph</h3><div class="legend">Arrow = "must finish before" · Red border = critical path · Green = done · Yellow = doing</div><div class="svg" id="deps"></div></div>
+  </section>
+  <section class="view" id="view-diagrams">
+    <div class="actions" style="margin:0 0 12px"><span class="left muted small">Mermaid diagrams. Everyone can add, edit or delete them, and changes sync to the team.</span><button id="btnNewDiagram">+ Diagram</button></div>
+    <div id="diagramList"></div>
+  </section>
+</main>
+
+<dialog id="dlgCard"><form method="dialog" id="formCard">
+  <h2 id="cardHead">Card</h2>
+  <div class="grid2">
+    <label class="full">Title<input name="title" required maxlength="120" autocomplete="off"></label>
+    <label class="full">Description<textarea name="desc" maxlength="2000"></textarea></label>
+    <label>Status<select name="status"></select></label>
+    <label>Assignee<select name="assignee"></select></label>
+    <label>Estimate (minutes)<input name="est" type="number" min="5" max="240" step="5"></label>
+    <label>Priority<select name="priority"><option>P0</option><option>P1</option><option>P2</option></select></label>
+    <label>Skill<select name="skill"><option>agent</option><option>backend</option><option>frontend</option><option>devops</option><option>pitch</option></select></label>
+    <label>Phase<select name="phase"><option value="demo">demo (by demo time)</option><option value="polish">polish</option><option value="submit">submit (by cutoff)</option></select></label>
+    <label class="full">Depends on (card IDs, comma separated)<input name="deps" placeholder="T1, T3" autocomplete="off"><span class="small muted" id="depHint"></span></label>
+    <label class="inline full"><input type="checkbox" name="lock"> Keep this assignee when auto-planning</label>
+  </div>
+  <div class="small muted" id="cardTimes" style="margin-top:10px"></div>
+  <div class="actions">
+    <button type="button" class="danger left" id="btnDelCard">Delete</button>
+    <button type="button" value="cancel" id="btnCancelCard">Cancel</button>
+    <button type="submit" class="primary">Save</button>
+  </div>
+</form></dialog>
+
+<dialog id="dlgDiagram"><form method="dialog" id="formDiagram">
+  <h2>Mermaid diagram</h2>
+  <label>Title<input name="title" required maxlength="120"></label>
+  <label style="margin-top:10px">Mermaid code<textarea name="code" class="code" spellcheck="false"></textarea></label>
+  <div class="diagram" style="margin-top:10px"><div class="svg" id="diagramPreview"></div></div>
+  <div class="actions">
+    <button type="button" class="danger left" id="btnDelDiagram">Delete</button>
+    <button type="button" id="btnPreview">Preview</button>
+    <button type="button" id="btnCancelDiagram">Cancel</button>
+    <button type="submit" class="primary">Save</button>
+  </div>
+</form></dialog>
+
+<dialog id="dlgSettings"><form method="dialog" id="formSettings">
+  <h2>Settings</h2>
+  <label>Board title<input name="title" maxlength="80"></label>
+  <div class="grid3" style="margin-top:10px">
+    <label>Plan from<input name="start" type="time"></label>
+    <label>Demo ready by<input name="demo" type="time"></label>
+    <label>Hard cutoff<input name="cutoff" type="time"></label>
+  </div>
+  <h3 style="margin:16px 0 6px;font-size:16px">Team (3 parallel lanes)</h3>
+  <div id="memberFields"></div>
+  <div class="actions">
+    <button type="button" class="left" id="btnExport">Export JSON</button>
+    <button type="button" id="btnCancelSettings">Cancel</button>
+    <button type="submit" class="primary">Save</button>
+  </div>
+</form></dialog>
+
+<div id="toast"></div>
+
+<script type="module">
+// ---------- constants ----------
+const MIN = 60000;
+const STATUSES = [['backlog','Backlog'],['todo','To do'],['doing','Doing'],['review','Review'],['done','Done']];
+const SKILLS = ['agent','backend','frontend','devops','pitch'];
+const DEFAULT_SETTINGS = {
+  id:'_settings', type:'settings', title:'Caffeine-Crew · Hackathon Board',
+  start:'13:45', demo:'14:30', cutoff:'17:00',
+  members:[
+    {id:'A', name:'Teammate 1', skills:['agent','devops'], color:'#1a73e8'},
+    {id:'B', name:'Manoj', skills:['backend','agent'], color:'#188038'},
+    {id:'C', name:'Teammate 3', skills:['frontend','pitch','backend'], color:'#c5221f'},
+  ],
+};
+const $ = (s, el=document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hhmm = t => { const d = new Date(t); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
+const todayAt = s => { const [h,m] = String(s||'00:00').split(':').map(Number); const d = new Date(); d.setHours(h||0, m||0, 0, 0); return d.getTime(); };
+const dur = ms => { const neg = ms < 0; ms = Math.abs(ms); const h = Math.floor(ms/3600000), m = Math.floor(ms%3600000/60000), s = Math.floor(ms%60000/1000); return (neg?'-':'') + (h? h+':'+String(m).padStart(2,'0') : m) + ':' + String(s).padStart(2,'0'); };
+const idNum = id => parseInt(String(id).replace(/\D/g,''),10) || 0;
+const byIdOrder = (a,b) => idNum(a.id) - idNum(b.id) || a.id.localeCompare(b.id);
+
+// ---------- IndexedDB ----------
+const DB = await new Promise((res, rej) => {
+  const r = indexedDB.open('hackboard', 1);
+  r.onupgradeneeded = () => { r.result.createObjectStore('docs', {keyPath:'id'}); r.result.createObjectStore('meta'); };
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+});
+function tx(store, mode, fn) {
+  return new Promise((res, rej) => {
+    const t = DB.transaction(store, mode); const req = fn(t.objectStore(store));
+    t.oncomplete = () => res(req && 'result' in req ? req.result : undefined);
+    t.onerror = () => rej(t.error);
+  });
+}
+const idb = {
+  all: () => tx('docs','readonly', s => s.getAll()),
+  putMany: ds => tx('docs','readwrite', s => { ds.forEach(d => s.put(d)); }),
+  delMany: ids => tx('docs','readwrite', s => { ids.forEach(id => s.delete(id)); }),
+  getMeta: k => tx('meta','readonly', s => s.get(k)),
+  setMeta: (k,v) => tx('meta','readwrite', s => s.put(v,k)),
+};
+
+// ---------- state ----------
+const S = new Map();
+for (const d of await idb.all()) S.set(d.id, d);
+let meta = (await idb.getMeta('sync')) || {since:0, epoch:''};
+let online = false, lastOk = 0;
+
+const settings = () => { const s = S.get('_settings'); return s && !s.deleted ? s : DEFAULT_SETTINGS; };
+const cards = () => [...S.values()].filter(d => d.type === 'card' && !d.deleted);
+const diagrams = () => [...S.values()].filter(d => d.type === 'diagram' && !d.deleted).sort((a,b)=>(a.order??0)-(b.order??0) || a.createdAt-b.createdAt);
+const member = id => settings().members.find(m => m.id === id);
+
+function touch(doc) { doc.updatedAt = Date.now(); doc._lv = (doc._lv||0) + 1; doc._dirty = true; S.set(doc.id, doc); return doc; }
+async function saveDocs(docs) { docs.forEach(touch); await idb.putMany(docs); render(); queueSync(); }
+const saveDoc = d => saveDocs([d]);
+const clone = d => JSON.parse(JSON.stringify(d));
+
+// ---------- sync with the team server (IndexedDB stays the local source of truth) ----------
+let syncing = false, again = false, syncTimer = null;
+const queueSync = (ms=60) => { clearTimeout(syncTimer); syncTimer = setTimeout(sync, ms); };
+async function sync() {
+  if (location.protocol === 'file:') return;
+  if (syncing) { again = true; return; }
+  syncing = true;
+  let changed = false;
+  try {
+    const dirty = [...S.values()].filter(d => d._dirty);
+    const pushed = new Map(dirty.map(d => [d.id, d._lv]));
+    const r = dirty.length
+      ? await fetch('api/sync', {method:'POST', headers:{'content-type':'application/json'},
+          body: JSON.stringify({since: meta.since, docs: dirty.map(({_dirty,_lv,...d}) => d)})})
+      : await fetch('api/state?since=' + meta.since, {cache:'no-store'});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    let j = await r.json();
+    if (meta.epoch && j.epoch !== meta.epoch) {          // server was reset: refetch everything
+      j = await (await fetch('api/state?since=0', {cache:'no-store'})).json();
+      const keep = new Set(j.docs.map(d => d.id));
+      const drop = [...S.values()].filter(d => !d._dirty && !keep.has(d.id)).map(d => d.id);
+      drop.forEach(id => S.delete(id)); await idb.delMany(drop); changed = true;
+    }
+    const put = [];
+    for (const sd of j.docs) {
+      const ld = S.get(sd.id);
+      if (ld && ld._dirty && pushed.get(sd.id) !== ld._lv) continue;   // edited again while in flight
+      sd._lv = ld ? ld._lv : 0; sd._dirty = false;
+      S.set(sd.id, sd); put.push(sd);
+    }
+    if (put.length) { await idb.putMany(put); changed = true; }
+    meta = {since: j.rev, epoch: j.epoch}; await idb.setMeta('sync', meta);
+    online = true; lastOk = Date.now();
+  } catch (e) { online = false; }
+  finally {
+    syncing = false;
+    if (changed) render(); else renderSync();
+    if (again) { again = false; queueSync(10); }
+  }
+}
+setInterval(sync, 2000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+
+// ---------- parallel task planner ----------
+// List scheduling (HLFET: Highest Level First with Estimated Times) over 3 people:
+//  1. reject dependency cycles;
+//  2. rank = the longest remaining path from the card to the end of the graph (critical-path length);
+//  3. take the ready card first by phase (demo < polish < submit), then priority, then rank;
+//  4. give it to the teammate who can start soonest, preferring matching skills (worth 10 min) and the current owner (3 min);
+//  5. timebox: start = max(teammate free, dependencies done), end = start + estimate.
+function autoPlan() {
+  const st = settings(), members = st.members, now = Date.now();
+  const base = Math.max(Math.ceil(now / (5*MIN)) * 5*MIN, todayAt(st.start));
+  const cs = cards(); const byId = new Map(cs.map(c => [c.id, c]));
+  const deps = c => (c.deps||[]).filter(d => byId.has(d) && d !== c.id);
+  // 1. cycle check
+  const mark = {}; let cycle = null;
+  const visit = (id, path) => {
+    if (cycle || mark[id] === 2) return;
+    if (mark[id] === 1) { cycle = [...path.slice(path.indexOf(id)), id]; return; }
+    mark[id] = 1; for (const d of deps(byId.get(id))) visit(d, [...path, id]); mark[id] = 2;
+  };
+  cs.forEach(c => visit(c.id, []));
+  if (cycle) return toast('Cannot plan: dependency cycle ' + cycle.join(' → '), true);
+  // 2. rank (bottom level)
+  const succ = new Map(cs.map(c => [c.id, []]));
+  cs.forEach(c => deps(c).forEach(d => succ.get(d).push(c.id)));
+  const rank = new Map();
+  const HW0 = {demo:0,polish:1,submit:2};             // rank only counts successors in the same or an earlier phase
+  const R = id => { if (rank.has(id)) return rank.get(id); const c = byId.get(id);
+    const v = (c.status === 'done' ? 0 : (+c.est||0)) + Math.max(0, ...succ.get(id).filter(s => (HW0[byId.get(s).phase]??1) <= (HW0[c.phase]??1)).map(R)); rank.set(id, v); return v; };
+  cs.forEach(c => R(c.id));
+  // fixed work: done + in-flight. Each lane keeps a list of busy intervals so short cards can fill idle gaps.
+  const busy = Object.fromEntries(members.map(m => [m.id, []]));
+  const freeAt = mid => Math.max(base, ...busy[mid].map(iv => iv[1]));
+  const occupy = (mid, s, e) => { busy[mid].push([s, e]); busy[mid].sort((a,b) => a[0]-b[0]); };
+  const earliest = (mid, ready, len) => {           // first slot >= ready that fits len (gap insertion)
+    let s = Math.max(ready, base);
+    for (const [a, b] of busy[mid]) { if (s + len <= a) return s; s = Math.max(s, b); }
+    return s;
+  };
+  const finish = new Map(), plan = new Map();
+  for (const c of cs) if (c.status === 'done') finish.set(c.id, Math.min(c.doneAt || c.end || now, now));
+  for (const c of cs.filter(c => c.status === 'doing' || c.status === 'review')) {
+    const m = busy[c.assignee] ? c.assignee : members.slice().sort((a,b) => freeAt(a.id)-freeAt(b.id))[0].id;
+    const s = Math.min(c.actualStart || c.start || now, now);
+    const end = Math.max(s + (+c.est||0)*MIN, now + (c.status === 'review' ? 5 : 10)*MIN);
+    occupy(m, s, end); finish.set(c.id, end); plan.set(c.id, {assignee:m, start:s, end});
+  }
+  // 3-5. list scheduling
+  const PW = {P0:0,P1:1,P2:2}, HW = {demo:0,polish:1,submit:2};
+  let pending = cs.filter(c => !finish.has(c.id));
+  const place = t => {                              // best lane + start for one card
+    const len = (+t.est||0)*MIN, depReady = Math.max(base, ...deps(t).map(d => finish.get(d)));
+    const cands = t.lock && busy[t.assignee] ? [t.assignee] : members.map(m => m.id);
+    let best = null;
+    for (const mid of cands) {
+      const m = member(mid); const s = earliest(mid, depReady, len);
+      const score = s - ((m.skills||[]).includes(t.skill) ? 10*MIN : 0) - (t.assignee === mid ? 3*MIN : 0);
+      if (!best || score < best.score) best = {mid, s, score, len};
+    }
+    return best;
+  };
+  while (pending.length) {
+    // Earliest-start-first within a phase and priority; ties go to the longer critical chain (rank).
+    const ready = pending.filter(c => deps(c).every(d => finish.has(d))).map(c => ({c, p: place(c)}));
+    ready.sort((a,b) => (HW[a.c.phase]??1)-(HW[b.c.phase]??1) || (PW[a.c.priority]??1)-(PW[b.c.priority]??1) || a.p.s-b.p.s || rank.get(b.c.id)-rank.get(a.c.id) || byIdOrder(a.c,b.c));
+    const t = ready[0].c, best = ready[0].p, len = best.len;
+    const end = best.s + len;
+    occupy(best.mid, best.s, end); finish.set(t.id, end); plan.set(t.id, {assignee:best.mid, start:best.s, end});
+    pending = pending.filter(c => c !== t);
+  }
+  // critical paths: the longest open chain overall, plus the longest chain inside the demo phase
+  const crit = new Set();
+  const markChain = keep => {
+    const r = new Map();
+    const RK = id => { if (r.has(id)) return r.get(id); const c = byId.get(id);
+      const v = (+c.est||0) + Math.max(0, ...succ.get(id).map(s => byId.get(s)).filter(keep).map(s => RK(s.id))); r.set(id, v); return v; };
+    const open = cs.filter(keep);
+    let cur = open.filter(c => deps(c).every(d => !keep(byId.get(d)))).sort((a,b) => RK(b.id)-RK(a.id))[0];
+    while (cur) { crit.add(cur.id); cur = succ.get(cur.id).map(id => byId.get(id)).filter(keep).sort((a,b) => RK(b.id)-RK(a.id))[0]; }
+  };
+  markChain(c => c.status !== 'done');
+  markChain(c => c.status !== 'done' && c.phase === 'demo');
+  // write back only what changed
+  const out = [];
+  for (const c of cs) {
+    const p = plan.get(c.id) || {};
+    const n = clone(c);
+    if (p.start != null) { n.assignee = p.assignee; n.start = p.start; n.end = p.end; }
+    if (n.status === 'backlog' && p.start != null) n.status = 'todo';
+    n.crit = crit.has(c.id);
+    if (['assignee','start','end','status','crit'].some(k => n[k] !== c[k])) out.push(n);
+  }
+  saveDocs(out);
+  const demoCards = cs.filter(c => c.phase === 'demo');
+  const demoEnd = Math.max(now, ...demoCards.map(c => finish.get(c.id) || now));
+  const allEnd = Math.max(now, ...cs.map(c => finish.get(c.id) || now));
+  const demoSlack = Math.round((todayAt(st.demo) - demoEnd) / MIN), cutSlack = Math.round((todayAt(st.cutoff) - allEnd) / MIN);
+  lastPlan = {demoEnd, allEnd, demoSlack, cutSlack, crit:[...crit], at: now};
+  toast(`Planned ${plan.size} cards across ${members.length} lanes · demo-ready ${hhmm(demoEnd)} (${demoSlack >= 0 ? demoSlack + 'm buffer' : -demoSlack + 'm LATE'}) · all done ${hhmm(allEnd)} (${cutSlack >= 0 ? cutSlack + 'm before cutoff' : -cutSlack + 'm past cutoff'})`, demoSlack < 0 || cutSlack < 0);
+}
+let lastPlan = null;
+
+// ---------- card helpers ----------
+function newCardId() {
+  const n = Math.max(0, ...[...S.values()].filter(d => d.type === 'card').map(d => idNum(d.id))) + 1;
+  return 'T' + n + (S.has('T' + n) ? Math.random().toString(36).slice(2,4) : '');
+}
+function setStatus(c, status) {
+  const n = clone(c); const now = Date.now(); n.status = status;
+  if (status === 'doing' && !n.actualStart) n.actualStart = now;
+  if (status === 'done') n.doneAt = now; else delete n.doneAt;
+  return n;
+}
+function cardFlags(c, now = Date.now()) {
+  const st = settings(); const f = [];
+  const waits = (c.deps||[]).filter(d => { const x = S.get(d); return x && !x.deleted && x.status !== 'done'; });
+  if (c.status !== 'done' && waits.length) f.push(['bad', '⛔ waits on ' + waits.join(', ')]);
+  if (c.status !== 'done' && c.end && c.end < now) f.push(['bad', '⚠ overdue ' + Math.round((now - c.end)/MIN) + 'm']);
+  else if (c.status !== 'done' && c.phase === 'demo' && c.end && c.end > todayAt(st.demo)) f.push(['warn', 'ends after demo']);
+  else if (c.status !== 'done' && c.end && c.end > todayAt(st.cutoff)) f.push(['bad', 'past cutoff']);
+  return f;
+}
+
+// ---------- rendering ----------
+let dragging = false, renderQueued = false;
+function render() {
+  if (dragging) { renderQueued = true; return; }
+  const st = settings();
+  document.title = st.title; $('#title').textContent = st.title;
+  renderFilter(); renderTeam(); renderBoard(); renderPills(); renderSync();
+  if (activeTab === 'plan') renderPlan();
+  if (activeTab === 'diagrams') renderDiagrams();
+}
+function renderFilter() {
+  const sel = $('#filter'), v = sel.value || 'all';
+  sel.innerHTML = '<option value="all">Everyone</option>' + settings().members.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('') + '<option value="none">Unassigned</option>';
+  sel.value = [...sel.options].some(o => o.value === v) ? v : 'all';
+}
+function renderPills() {
+  const st = settings(), now = Date.now();
+  const demo = todayAt(st.demo) - now, cut = todayAt(st.cutoff) - now;
+  const cs = cards(); const done = cs.filter(c => c.status === 'done').length;
+  const demoCs = cs.filter(c => c.phase === 'demo'), demoDone = demoCs.filter(c => c.status === 'done').length;
+  const cls = ms => ms < 0 ? 'bad' : ms < 15*MIN ? 'warn' : '';
+  $('#pills').innerHTML =
+    `<span class="pill">Now <b>${hhmm(now)}</b></span>` +
+    `<span class="pill ${cls(demo)}">Demo ${esc(st.demo)} · <b>${demo >= 0 ? dur(demo) : 'passed'}</b></span>` +
+    `<span class="pill ${cls(cut)}">Cutoff ${esc(st.cutoff)} · <b>${cut >= 0 ? dur(cut) : 'passed'}</b></span>` +
+    `<span class="pill ${demoCs.length && demoDone === demoCs.length ? 'ok' : ''}">Demo cards <b>${demoDone}/${demoCs.length}</b></span>` +
+    `<span class="pill">All cards <b>${done}/${cs.length}</b></span>`;
+}
+function renderSync() {
+  const el = $('#sync');
+  if (location.protocol === 'file:') { el.innerHTML = '<span class="dot"></span>offline (IndexedDB only)'; return; }
+  const pending = [...S.values()].filter(d => d._dirty).length;
+  el.innerHTML = `<span class="dot ${online ? 'on' : ''}"></span>` + (online ? (pending ? `syncing ${pending}…` : 'live · team synced') : `offline · ${pending} saved locally`);
+}
+function renderTeam() {
+  const now = Date.now(), cs = cards();
+  $('#team').innerHTML = settings().members.map(m => {
+    const mine = cs.filter(c => c.assignee === m.id);
+    const total = mine.reduce((a,c) => a + (+c.est||0), 0), left = mine.filter(c => c.status !== 'done').reduce((a,c) => a + (+c.est||0), 0);
+    const doing = mine.filter(c => c.status === 'doing' || c.status === 'review').sort((a,b) => (a.start||0)-(b.start||0));
+    const next = mine.filter(c => c.status === 'todo' || c.status === 'backlog').sort((a,b) => (a.start||9e15)-(b.start||9e15))[0];
+    const freeAt = Math.max(now, ...mine.filter(c => c.status !== 'done' && c.end).map(c => c.end));
+    const line = c => c ? `<a href="#" data-open="${esc(c.id)}">${esc(c.id)} ${esc(c.title)}</a>${c.start ? ` <span class="muted small">${hhmm(c.start)}–${hhmm(c.end)}</span>` : ''}` : '<span class="muted">nothing</span>';
+    const pct = total ? Math.round((total - left) / total * 100) : 0;
+    return `<div class="member" style="--mc:${esc(m.color)}">
+      <h3><span>${esc(m.name)}</span><span class="small muted">${esc((m.skills||[]).join(' · '))}</span></h3>
+      <div class="row"><span class="tag">Now</span>${doing.length ? doing.map(line).join('<br>') : '<span class="muted">idle, so pull the next card</span>'}</div>
+      <div class="row"><span class="tag">Next</span>${line(next)}</div>
+      <div class="row muted small">${mine.length} cards · ${left}m left of ${total}m · free at ${hhmm(freeAt)}</div>
+      <div class="bar"><i style="width:${pct}%"></i></div>
+    </div>`;
+  }).join('');
+}
+function renderBoard() {
+  const f = $('#filter').value || 'all', now = Date.now();
+  const cs = cards().filter(c => f === 'all' || (f === 'none' ? !member(c.assignee) : c.assignee === f));
+  const PW = {P0:0,P1:1,P2:2};
+  $('#board').innerHTML = STATUSES.map(([key, label]) => {
+    const list = cs.filter(c => (c.status || 'backlog') === key)
+      .sort((a,b) => (a.start||9e15)-(b.start||9e15) || (PW[a.priority]??1)-(PW[b.priority]??1) || byIdOrder(a,b));
+    const mins = list.reduce((a,c) => a + (+c.est||0), 0);
+    return `<div class="col" data-status="${key}"><h2><span>${label} · ${list.length}</span><span class="muted small">${mins}m</span></h2>${
+      list.map(c => cardHtml(c, now)).join('') || '<div class="empty">Drop cards here</div>'}</div>`;
+  }).join('');
+}
+function cardHtml(c, now) {
+  const m = member(c.assignee);
+  const flags = cardFlags(c, now).map(([k, t]) => `<span class="badge ${k}">${esc(t)}</span>`).join('');
+  const nextLabel = {backlog:'→ To do', todo:'▶ Start', doing:'→ Review', review:'✓ Done'}[c.status || 'backlog'];
+  return `<div class="card ${c.crit && c.status !== 'done' ? 'crit' : ''}" draggable="true" data-id="${esc(c.id)}" style="--mc:${m ? esc(m.color) : '#9aa0a6'}">
+    <div class="meta"><span class="badge">${esc(c.id)}</span><span class="badge ${String(c.priority).toLowerCase()}">${esc(c.priority)}</span><span class="badge">${esc(c.phase)}</span><span class="badge">${esc(c.skill)}</span>${c.crit && c.status !== 'done' ? '<span class="badge crit">critical</span>' : ''}</div>
+    <div class="t">${esc(c.title)}</div>
+    <div class="meta">${m ? `<span class="badge who">${esc(m.name)}</span>` : '<span class="badge">unassigned</span>'}${flags}</div>
+    <div class="time">⏱ ${c.start ? `${hhmm(c.start)}–${hhmm(c.end)} · ` : ''}${+c.est||0}m${c.deps && c.deps.length ? ' · needs ' + esc(c.deps.join(', ')) : ''}</div>
+    ${nextLabel ? `<button class="adv" data-adv="${esc(c.id)}" title="Move to the next column">${nextLabel}</button>` : ''}
+  </div>`;
+}
+
+// ---------- Mermaid (loaded lazily so the board works even if the CDN is slow) ----------
+let mermaidP = null, mmN = 0;
+const svgCache = new Map();
+function loadMermaid() {
+  mermaidP ||= import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs').then(m => {
+    m.default.initialize({startOnLoad:false, theme:'default', securityLevel:'strict', fontFamily:'Arial, Helvetica, sans-serif',
+      gantt:{barHeight:26, fontSize:13, sectionFontSize:14, leftPadding:120, useWidth:1400}, flowchart:{htmlLabels:true, curve:'basis'}});
+    return m.default;
+  });
+  return mermaidP;
+}
+async function drawMermaid(el, code) {
+  if (el.dataset.code === code) return;
+  el.dataset.code = code;
+  if (svgCache.has(code)) { el.innerHTML = svgCache.get(code); return; }
+  try {
+    const mm = await loadMermaid();
+    const {svg} = await mm.render('mm' + (++mmN), code);
+    svgCache.set(code, svg);
+    if (el.dataset.code === code) el.innerHTML = svg;
+  } catch (e) {
+    if (el.dataset.code === code) el.innerHTML = `<div class="err">Mermaid error: ${esc(e.message || e)}</div>`;
+    document.querySelectorAll('[id^="dmm"]').forEach(n => n.remove());
+  }
+}
+const mmText = s => String(s ?? '').replace(/["#:;<>{}\[\]|`]/g, ' ').replace(/\s+/g, ' ').trim();
+const mmId = id => 'n_' + String(id).replace(/\W/g, '_');
+function ganttCode() {
+  const st = settings(), cs = cards().filter(c => c.start && c.end);
+  let s = `gantt\n  dateFormat HH:mm\n  axisFormat %H:%M\n  tickInterval 15minute\n`;
+  for (const m of st.members) {
+    const mine = cs.filter(c => c.assignee === m.id).sort((a,b) => a.start - b.start);
+    if (!mine.length) continue;
+    s += `  section ${mmText(m.name) || m.id}\n`;
+    for (const c of mine) {
+      const tags = [c.status === 'done' ? 'done' : (c.status === 'doing' || c.status === 'review') ? 'active' : '', c.crit && c.status !== 'done' ? 'crit' : ''].filter(Boolean);
+      const end = c.end > c.start ? c.end : c.start + MIN;
+      s += `  ${mmText(c.id + ' ' + c.title).slice(0, 48)} :${[...tags, 'g' + mmId(c.id)].join(', ')}, ${hhmm(c.start)}, ${hhmm(end)}\n`;
+    }
+  }
+  s += `  section Milestones\n  Demo ready ${mmText(st.demo)} :milestone, mdemo, ${st.demo}, 0m\n  Code freeze ${mmText(st.cutoff)} :milestone, mcut, ${st.cutoff}, 0m\n`;
+  return s;
+}
+function depsCode() {
+  const cs = cards().sort(byIdOrder); const ids = new Set(cs.map(c => c.id));
+  let s = 'flowchart LR\n  classDef done fill:#e6f4ea,stroke:#188038,color:#1f2328\n  classDef doing fill:#fff4ce,stroke:#b06000,color:#1f2328\n  classDef open fill:#ffffff,stroke:#9aa0a6,color:#1f2328\n  classDef crit stroke:#d93025,stroke-width:3px\n';
+  for (const c of cs) {
+    const m = member(c.assignee);
+    s += `  ${mmId(c.id)}["<b>${mmText(c.id)}</b> ${mmText(c.title).slice(0, 40)}<br/>${mmText(m ? m.name : 'unassigned')} · ${+c.est||0}m${c.start ? ' · ' + hhmm(c.start) : ''}"]\n`;
+  }
+  for (const c of cs) for (const d of c.deps || []) if (ids.has(d)) s += `  ${mmId(d)} --> ${mmId(c.id)}\n`;
+  const group = k => cs.filter(k).map(c => mmId(c.id)).join(',');
+  const done = group(c => c.status === 'done'), doing = group(c => c.status === 'doing' || c.status === 'review'), open = group(c => !['done','doing','review'].includes(c.status)), crit = group(c => c.crit && c.status !== 'done');
+  if (done) s += `  class ${done} done\n`; if (doing) s += `  class ${doing} doing\n`; if (open) s += `  class ${open} open\n`; if (crit) s += `  class ${crit} crit\n`;
+  return s;
+}
+function renderPlan() {
+  const st = settings(), cs = cards();
+  const critCards = cs.filter(c => c.crit && c.status !== 'done').sort((a,b) => (a.start||0)-(b.start||0));
+  const lanes = st.members.map(m => { const mine = cs.filter(c => c.assignee === m.id && c.status !== 'done'); return `<b>${esc(m.name)}</b> ${mine.reduce((a,c)=>a+(+c.est||0),0)}m`; }).join(' · ');
+  $('#algo').innerHTML = `<b>How the plan is made (⚡ Auto-plan):</b> parallel list scheduling with critical-path priority (HLFET) across ${st.members.length} lanes.
+    <ol><li>Reject dependency cycles.</li><li>Rank each card by the longest chain of work it still blocks, which is its critical-path length.</li>
+    <li>Pick ready cards by phase (demo, then polish, then submit), then priority, then earliest possible start (ETF), with ties going to the higher rank.</li><li>Give each card to the teammate who can start it soonest, preferring matching skills and the current owner. Short cards fill idle gaps in a lane (HEFT-style insertion).</li>
+    <li>Timebox: start once the teammate is free and dependencies are done; end = start + estimate. Re-run whenever a card slips.</li></ol>
+    <div style="margin-top:8px">Open work per lane: ${lanes}${critCards.length ? ` · <b style="color:var(--red)">Critical cards</b> (demo chain + overall chain): ${critCards.map(c => esc(c.id)).join(', ')}` : ''}${lastPlan ? ` · demo-ready <b>${hhmm(lastPlan.demoEnd)}</b>, all done <b>${hhmm(lastPlan.allEnd)}</b>` : ''}</div>`;
+  if (!cs.some(c => c.start)) $('#gantt').innerHTML = '<div class="empty">Press ⚡ Auto-plan to build the timeline.</div>';
+  else drawMermaid($('#gantt'), ganttCode());
+  drawMermaid($('#deps'), depsCode());
+}
+function renderDiagrams() {
+  const list = diagrams(); const box = $('#diagramList');
+  const have = new Set(list.map(d => d.id));
+  box.querySelectorAll('.diagram').forEach(n => { if (!have.has(n.dataset.id)) n.remove(); });
+  box.querySelectorAll('.empty').forEach(n => n.remove());
+  list.forEach((d, i) => {
+    let el = box.querySelector(`.diagram[data-id="${CSS.escape(d.id)}"]`);
+    if (!el) { el = document.createElement('div'); el.className = 'diagram'; el.dataset.id = d.id;
+      el.innerHTML = '<h3><span class="dt"></span><span class="spacer"></span><button data-edit-diagram>Edit</button></h3><div class="svg"></div>'; }
+    if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null);
+    el.querySelector('.dt').textContent = d.title; el.querySelector('[data-edit-diagram]').dataset.editDiagram = d.id;
+    drawMermaid(el.querySelector('.svg'), d.code);
+  });
+  if (!list.length) box.innerHTML = '<div class="empty">No diagrams yet. Use + Diagram to add one.</div>';
+}
+
+// ---------- tabs ----------
+let activeTab = 'board';
+$('#tabs').addEventListener('click', e => {
+  const b = e.target.closest('button[data-tab]'); if (!b) return;
+  activeTab = b.dataset.tab;
+  document.querySelectorAll('#tabs button[data-tab]').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('section.view').forEach(v => v.classList.toggle('on', v.id === 'view-' + activeTab));
+  render();
+});
+
+// ---------- board interactions ----------
+const board = $('#board');
+board.addEventListener('dragstart', e => { const c = e.target.closest('.card'); if (!c) return; dragging = true; e.dataTransfer.setData('text/plain', c.dataset.id); e.dataTransfer.effectAllowed = 'move'; });
+board.addEventListener('dragend', () => { dragging = false; document.querySelectorAll('.col.drop').forEach(c => c.classList.remove('drop')); if (renderQueued) { renderQueued = false; render(); } });
+board.addEventListener('dragover', e => { const col = e.target.closest('.col'); if (!col) return; e.preventDefault(); document.querySelectorAll('.col.drop').forEach(c => c !== col && c.classList.remove('drop')); col.classList.add('drop'); });
+board.addEventListener('drop', e => {
+  const col = e.target.closest('.col'); if (!col) return; e.preventDefault(); dragging = false;
+  const c = S.get(e.dataTransfer.getData('text/plain'));
+  if (c && c.status !== col.dataset.status) saveDoc(setStatus(c, col.dataset.status)); else render();
+});
+board.addEventListener('click', e => {
+  const adv = e.target.closest('[data-adv]');
+  if (adv) { const c = S.get(adv.dataset.adv); const order = STATUSES.map(s => s[0]); const i = order.indexOf(c.status || 'backlog'); if (i < order.length - 1) saveDoc(setStatus(c, order[i+1])); return; }
+  const card = e.target.closest('.card'); if (card) openCard(card.dataset.id);
+});
+$('#team').addEventListener('click', e => { const a = e.target.closest('[data-open]'); if (a) { e.preventDefault(); openCard(a.dataset.open); } });
+$('#filter').addEventListener('change', render);
+$('#btnPlan').addEventListener('click', autoPlan);
+$('#btnNew').addEventListener('click', () => openCard(null));
+document.addEventListener('keydown', e => { if (e.key === 'n' && !e.metaKey && !e.ctrlKey && !document.querySelector('dialog[open]') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); openCard(null); } });
+
+// ---------- card dialog (create / read / update / delete) ----------
+const dlgCard = $('#dlgCard'), fc = $('#formCard'); let editing = null;
+function openCard(id) {
+  const st = settings();
+  fc.status.innerHTML = STATUSES.map(([k,l]) => `<option value="${k}">${l}</option>`).join('');
+  fc.assignee.innerHTML = '<option value="">Unassigned</option>' + st.members.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
+  const c = id ? clone(S.get(id)) : {id: newCardId(), type:'card', title:'', desc:'', status:'backlog', assignee:'', est:20, deps:[], priority:'P1', skill:'backend', phase:'demo', lock:false, createdAt: Date.now(), _new: true};
+  editing = c;
+  $('#cardHead').textContent = c._new ? `New card ${c.id}` : `Edit ${c.id}`;
+  for (const k of ['title','desc','status','assignee','est','priority','skill','phase']) fc[k].value = c[k] ?? '';
+  fc.deps.value = (c.deps || []).join(', '); fc.lock.checked = !!c.lock;
+  $('#depHint').textContent = 'Cards: ' + cards().sort(byIdOrder).filter(x => x.id !== c.id).map(x => x.id).join(' ');
+  $('#cardTimes').textContent = c.start ? `Timebox ${hhmm(c.start)}–${hhmm(c.end)}${c.actualStart ? ` · started ${hhmm(c.actualStart)}` : ''}${c.doneAt ? ` · done ${hhmm(c.doneAt)}` : ''}` : 'Not timeboxed yet. ⚡ Auto-plan will schedule it.';
+  $('#btnDelCard').style.display = c._new ? 'none' : '';
+  dlgCard.showModal(); fc.title.focus();
+}
+fc.addEventListener('submit', e => {
+  e.preventDefault();
+  const c = editing; const prev = c.status;
+  for (const k of ['title','desc','assignee','priority','skill','phase']) c[k] = fc[k].value.trim();
+  c.est = Math.max(5, Math.min(240, Math.round(+fc.est.value || 20)));
+  const known = new Set(cards().map(x => x.id));
+  c.deps = [...new Set(fc.deps.value.split(/[\s,]+/).map(s => s.trim()).filter(Boolean).map(s => /^\d+$/.test(s) ? 'T' + s : s.toUpperCase()))].filter(d => d !== c.id && known.has(d));
+  c.lock = fc.lock.checked;
+  const n = fc.status.value !== prev ? setStatus(c, fc.status.value) : c;
+  delete n._new;
+  saveDoc(n); dlgCard.close();
+  toast(`${n.id} saved`);
+});
+$('#btnCancelCard').addEventListener('click', () => dlgCard.close());
+$('#btnDelCard').addEventListener('click', () => {
+  if (!confirm(`Delete ${editing.id} "${editing.title}"?`)) return;
+  const n = clone(S.get(editing.id)); n.deleted = true; saveDoc(n);
+  // drop it from other cards' dependencies
+  saveDocs(cards().filter(c => (c.deps||[]).includes(n.id)).map(c => { const x = clone(c); x.deps = x.deps.filter(d => d !== n.id); return x; }));
+  dlgCard.close(); toast(`${n.id} deleted`);
+});
+
+// ---------- diagram dialog ----------
+const dlgD = $('#dlgDiagram'), fd = $('#formDiagram'); let editingD = null;
+function openDiagram(id) {
+  editingD = id ? clone(S.get(id)) : {id: 'D' + Date.now().toString(36), type:'diagram', title:'New diagram', code:'flowchart LR\n  A[Idea] --> B[Build] --> C[Demo]', order: diagrams().length, createdAt: Date.now()};
+  fd.title.value = editingD.title; fd.code.value = editingD.code;
+  $('#btnDelDiagram').style.display = id ? '' : 'none';
+  const pv = $('#diagramPreview'); delete pv.dataset.code; drawMermaid(pv, fd.code.value);
+  dlgD.showModal();
+}
+$('#btnNewDiagram').addEventListener('click', () => openDiagram(null));
+$('#diagramList').addEventListener('click', e => { const b = e.target.closest('[data-edit-diagram]'); if (b) openDiagram(b.dataset.editDiagram); });
+$('#btnPreview').addEventListener('click', () => drawMermaid($('#diagramPreview'), fd.code.value));
+$('#btnCancelDiagram').addEventListener('click', () => dlgD.close());
+fd.addEventListener('submit', e => { e.preventDefault(); editingD.title = fd.title.value.trim() || 'Diagram'; editingD.code = fd.code.value; saveDoc(editingD); dlgD.close(); toast('Diagram saved'); });
+$('#btnDelDiagram').addEventListener('click', () => { if (!confirm(`Delete diagram "${editingD.title}"?`)) return; editingD.deleted = true; saveDoc(editingD); dlgD.close(); });
+
+// ---------- settings dialog ----------
+const dlgS = $('#dlgSettings'), fs = $('#formSettings');
+$('#btnSettings').addEventListener('click', () => {
+  const st = settings();
+  fs.title.value = st.title; fs.start.value = st.start; fs.demo.value = st.demo; fs.cutoff.value = st.cutoff;
+  $('#memberFields').innerHTML = st.members.map((m, i) => `<div class="grid3" style="margin-bottom:8px">
+    <label>Lane ${esc(m.id)} name<input name="m${i}name" value="${esc(m.name)}" maxlength="40"></label>
+    <label>Skills (comma separated)<input name="m${i}skills" value="${esc((m.skills||[]).join(', '))}" placeholder="${SKILLS.join(', ')}"></label>
+    <label>Colour<input name="m${i}color" type="color" value="${esc(m.color)}"></label></div>`).join('');
+  dlgS.showModal();
+});
+$('#btnCancelSettings').addEventListener('click', () => dlgS.close());
+fs.addEventListener('submit', e => {
+  e.preventDefault();
+  const st = clone(settings());
+  st.title = fs.title.value.trim() || DEFAULT_SETTINGS.title; st.start = fs.start.value || st.start; st.demo = fs.demo.value || st.demo; st.cutoff = fs.cutoff.value || st.cutoff;
+  st.members = st.members.map((m, i) => ({...m, name: fs[`m${i}name`].value.trim() || m.name, color: fs[`m${i}color`].value,
+    skills: fs[`m${i}skills`].value.split(/[\s,]+/).map(s => s.trim().toLowerCase()).filter(Boolean)}));
+  saveDoc(st); dlgS.close(); toast('Settings saved');
+});
+$('#btnExport').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify({exportedAt: new Date().toISOString(), docs: [...S.values()].filter(d => !d.deleted).map(({_dirty,_lv,...d}) => d)}, null, 2)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'hackathon-board.json'; a.click();
+});
+
+// ---------- toast + clock ----------
+let toastT = null;
+function toast(msg, bad = false) { const t = $('#toast'); t.textContent = msg; t.className = bad ? 'bad' : ''; t.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => t.style.display = 'none', 6000); }
+setInterval(() => { renderPills(); }, 1000);
+setInterval(() => { if (!document.querySelector('dialog[open]')) { renderTeam(); renderBoard(); } }, 30000);
+
+render();
+sync();
+window.__board = {S, autoPlan, sync};
+</script>
+</body>
+</html>
