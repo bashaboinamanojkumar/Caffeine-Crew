@@ -1,7 +1,10 @@
 // Chores the agent knows how to do. Add yours here: a target site, a task, and how to check it worked.
 //
-// The example runs end to end against ParaBank (https://parabank.parasoft.com), a public demo bank
-// built for test automation. Money there is fake. Never point a chore at a real account or a real card.
+// The example runs end to end against Bay Bank, our own practice bank served by this app at /gym/bank
+// (lib/gym/bank.ts): deterministic, resettable, fake money. CHORE_TARGET=parabank (or CHAT_TARGET=parabank)
+// points it at ParaBank's public demo (https://parabank.parasoft.com) instead. Never point a chore at a
+// real account or a real card.
+import { config } from "../config";
 
 export type Chore = {
   id: string;
@@ -19,12 +22,21 @@ export type Chore = {
   template?: boolean;
 };
 
+/** Where the bill gets paid. Notte's cloud browser must reach it, so on a deploy the gym is the public APP_URL (or GYM_URL). */
+function billSite() {
+  if ((process.env.CHORE_TARGET ?? process.env.CHAT_TARGET) === "parabank")
+    return { name: "ParaBank demo", loginUrl: "https://parabank.parasoft.com/parabank/index.htm", startUrl: "https://parabank.parasoft.com/parabank/billpay.htm" };
+  const gym = `${(process.env.GYM_URL || config.appUrl).replace(/\/$/, "")}/gym/bank`;
+  return { name: "Bay Bank", loginUrl: gym, startUrl: `${gym}/billpay` };
+}
+const bill = billSite();
+
 export const chores: Chore[] = [
   {
     id: "pay-electric-bill",
-    title: "Pay the electric bill (ParaBank demo)",
-    loginUrl: "https://parabank.parasoft.com/parabank/index.htm",
-    startUrl: "https://parabank.parasoft.com/parabank/billpay.htm",
+    title: `Pay the electric bill (${bill.name})`,
+    loginUrl: bill.loginUrl,
+    startUrl: bill.startUrl,
     task: [
       "Pay my electricity bill using the Bill Pay form.",
       "Payee: Bay Power & Light, 77 Grid St, San Francisco, CA 94107, phone 4155550100, account number 556677.",

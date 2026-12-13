@@ -9,7 +9,7 @@ A personal agent that does a real chore in a real browser, asks you before it sp
 - **Primitive** gives the agent its own email inbox.
 - **OpenAI** by default. Any provider plugs in with one env var.
 
-The example chore pays a $42.50 electricity bill on [ParaBank](https://parabank.parasoft.com), a public demo bank built for test automation. The money is fake. **Never point this at a real account or a real card.**
+The example chore pays a $42.50 electricity bill at **Bay Bank**, our own practice bank served by this app at `/gym/bank` (see [Chat agent and the Bay Bank gym](#chat-agent-and-the-bay-bank-gym)). The money is fake. [ParaBank](https://parabank.parasoft.com)'s public demo still works as an opt-in target (`CHAT_TARGET=parabank`). **Never point this at a real account or a real card.**
 
 ## Quickstart (10 minutes)
 
@@ -25,14 +25,14 @@ npm run dev                 # http://localhost:3000 (works on your phone on the 
 
 In the app:
 
-1. Select **Open browser**. Click inside the live view to take control. On ParaBank, choose **Register** and create a demo user with fictional data.
+1. Select **Open browser**. Click inside the live view to take control. On Bay Bank, log in as `demo` / `demo1234`, or choose **Register** and create a demo user with fictional data.
 2. Once you see your accounts, select **Save login**. This closes the browser and saves your session to your Notte profile.
 3. Select **Run chore**. Watch the agent fill out the bill payment form. Review the amount and payee, then choose **Approve** or **Deny**.
 4. Review **Activity** and **What it learned**. Select **Run again** to reuse the login, or **Reconnect** to sign in again.
 
 ### Browser size and controls
 
-Login and agent runs both use **1280 × 800** so ParaBank shows its full desktop layout. The live view scales to fit your window. On a laptop, activity and approvals sit alongside it. On a phone, scroll below the view for controls. For easier typing, choose **Open full screen**, rotate to landscape, then return to the app to save your login.
+Login and agent runs both use **1280 × 800** so the bank shows its full desktop layout. The live view scales to fit your window. On a laptop, activity and approvals sit alongside it. On a phone, scroll below the view for controls. For easier typing, choose **Open full screen**, rotate to landscape, then return to the app to save your login.
 
 To change the remote browser size, set both `NOTTE_VIEWPORT_WIDTH` and `NOTTE_VIEWPORT_HEIGHT` in `.env`, restart the app and start a new session. The viewer reads the same dimensions automatically. Resizing the local window only changes the display scale.
 
@@ -63,7 +63,7 @@ flowchart LR
   end
   runner -- "observe / fill / click / act" --> notte[Notte cloud browser<br/>user's profile]
   ui -- "embedded live view" --> notte
-  notte --> site[Target site<br/>ParaBank demo]
+  notte --> site[Target site<br/>Bay Bank gym]
   runner -. spans .-> tr[traceroot]
   tr -. trace .-> learn
   trust -- "approve?" --> photon[Photon] & prim[Primitive]
@@ -216,16 +216,18 @@ Inbound SMS and email need the webhooks on a public URL (`APP_URL`): `/api/photo
 - **Pages:** `/gym/bank` (log in), `/register`, `/otp`, `/phone` (the "texts", which the agent is blocked from), `/overview` (balances and recent activity), `/billpay` (saved-payee shortcuts; receipt with a transaction ID and a confirmation number), `/payees` (add a payee), `/activity` (running balance, per account), `/receipt/<tx>`, `/statements` and `/statements/YYYY-MM`, `/help` (the knobs), `/logout`. Field names match ParaBank's.
 - **Scenario knobs**, on any gym URL, kept for the browser session (an empty value turns one off): `?otp=1` (texted code), `?check=1` (human check), `?fail=register-500|login-500|billpay-500`, `?drop=confirmation` (booked, then a 504), `?expire=1` (session expires on the first Bill Pay submit), `?dup=warn` (a repeat of a payment from the last 3 days needs an explicit yes), `?tamper=amount` (the amount goes up $10 on a review page after Send Payment), `?slow=1|<ms>` (slow pages).
 - **Reset:** `./gym.sh reset` (or `POST /gym/bank/api/reset`; `?seed=0` for an empty bank) wipes everything and puts the demo customer back. When the app has an `APP_TOKEN`, reset needs it as a bearer token; `./gym.sh` reads it from `.env`.
+- **Knobs for the agent's browser:** `./gym.sh scenario "otp=1&dup=warn"` (or `POST /gym/bank/api/scenario?…`) sets the knobs every new browser session starts with, so a chat run meets them without a special URL. `./gym.sh scenario ""` clears them; so does a reset.
 - **Graders** read `GET /gym/bank/api/ledger` (JSON), or call `billDebits({ payee, amount, owner })` and `createUser()` in-process.
 - It's served without `APP_TOKEN`, so Notte's cloud browser can reach a deployed copy.
 
 ```bash
 CHAT_BROWSER=local CHAT_BRAIN=replay APP_URL=http://localhost:3190 npx next dev --webpack --port 3190   # /chat with local Chrome and a rule-based model: no Notte, no LLM
 npx tsx scripts/e2e-gym.ts      # one full pay-bill run in local Chrome: human check, log in, OTP, approval, ledger check
+DATA_DIR=.data/e2e npx tsx scripts/e2e-gym-chat.ts   # the chat run path (startChatRun) with the replay brain in local Chrome, per edge case: demo login + OTP, session expiry, amount changed, duplicate, 500 (dev server needs the same DATA_DIR)
 DATA_DIR=.data/eval npx tsx scripts/eval-gym.ts   # traceroot eval over 6 gym scenarios (dev server needs the same DATA_DIR); --llm for the real model (paid)
 ```
 
-`CHAT_TARGET=parabank`, or "… on parabank" in the chat, points the same agent at ParaBank instead.
+`CHAT_TARGET=parabank`, or "… on parabank" in the chat, points the same agent at ParaBank instead (`CHORE_TARGET=parabank` does the same for the older chore runner, which also defaults to Bay Bank).
 
 **Traces.** With `TRACEROOT_API_KEY` set, every chat run is one traceroot trace. It holds a `react.reason` span and a `tool.<name>` span per step, plus `human.*` spans for asks, hand-offs, approvals and stop, with passwords and codes masked. Open a run's trace from **Trace ↗** above the live view on `/chat`, which goes through `/api/chat/trace?runId=…` to `app.traceroot.ai/projects/<project>/traces?traceId=<id>`. The eval prints one trace link per case. Note that a local `evaluate()` turns tracing off for whatever runs inside it, so the eval runs its cases first and scores them afterwards. Set `TRACEROOT_PROJECT_ID` to build links without asking traceroot.
 

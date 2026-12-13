@@ -26,19 +26,21 @@ export class LocalBrowser implements Browser {
       await fn();
       await this.page.waitForLoadState("domcontentloaded", { timeout: 10_000 }).catch(() => {});
       // Keep the mirrored live view current between observations.
-      void this.page.screenshot({ type: "png" }).then((b) => (this.lastScreenshot = b)).catch(() => {});
+      void this.page.screenshot({ type: "png", timeout: 3000 }).then((b) => (this.lastScreenshot = b)).catch(() => {});
       return { success: true };
     } catch (e) {
       return { success: false, message: e instanceof Error ? e.message.split("\n")[0] : String(e) };
     }
   }
 
+  // Screenshots time out fast: on some pages (e.g. Bay Bank's duplicate warning) headless Chrome never settles one,
+  // and the default 30 s wait stalled every observation. The loop works without a screenshot.
   async observe(): Promise<PageState> {
     const p = this.page;
     const scan = (await p.evaluate(PAGE_SCAN).catch(() => ({ fields: [], markers: [] }))) as { fields: Field[]; markers: string[] };
     this.known.clear();
     for (const f of scan.fields) this.known.set(f.selector, { label: f.label, inputType: f.inputType });
-    const shot = await p.screenshot({ type: "png" }).catch(() => undefined);
+    const shot = await p.screenshot({ type: "png", timeout: 3000 }).catch(() => undefined);
     if (shot) this.lastScreenshot = shot;
     const text = String(await p.evaluate("document.body ? document.body.innerText : ''").catch(() => ""));
     return {

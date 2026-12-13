@@ -4,7 +4,7 @@
 
 The 90-second demo follows one **$42.50 electricity bill**. A user asks Caffeine-Crew to pay Bay Power & Light, approves the amount on their phone, and receives a verified receipt. If checkout times out after the bank records the payment, the agent checks account activity and shows that the bill was paid exactly once.
 
-Use a dedicated ParaBank test account, simulated funds, and a **$50 per-payment cap**. Build on the [Notte hackathon starter](https://github.com/nottelabs/hackathon-boilerplate).
+Use **Bay Bank**, our own practice bank at `/gym/bank` (fake money, resettable: `./gym.sh reset`), and a **$50 per-payment cap**. ParaBank's public demo stays an opt-in target (`CHAT_TARGET=parabank`); it is no longer the default. Build on the [Notte hackathon starter](https://github.com/nottelabs/hackathon-boilerplate).
 
 ## Who owns what
 
@@ -20,10 +20,10 @@ Codex is assigned implementation across all three parts. Each teammate owns inte
 
 - [ ] Import the starter into this repo and preserve this plan. Share the starter commit so all three branches start from the same code.
 - [ ] Run the Next.js app and agent inside a persistent smol machine on the team's Apple Silicon Mac or KVM-enabled Linux host. Route both web and Photon requests to that agent.
-- [ ] Use OpenAI and Notte to fill the ParaBank bill-pay form. Capture the account's existing transaction IDs before payment. Pass the actual payee, account, and final amount to Manoj's spending check immediately before the submit click.
+- [ ] Use OpenAI and Notte to fill the Bay Bank bill-pay form. Capture the account's existing transaction IDs before payment. Pass the actual payee, account, and final amount to Manoj's spending check immediately before the submit click.
 - [ ] Expose a read-only account-history lookup that identifies new matching debits and their transaction references.
 
-**Handoff:** Give Manoj sample transaction history from before and after a payment. Give Teammate 3 a run ID and browser viewer URL. This assignment is complete when a teammate can watch one approved sandbox payment in Notte and find its debit in ParaBank.
+**Handoff:** Give Manoj sample transaction history from before and after a payment. Give Teammate 3 a run ID and browser viewer URL. This assignment is complete when a teammate can watch one approved sandbox payment in Notte and find its debit in Bay Bank's activity (or `./gym.sh ledger`).
 
 ### Manoj — Spending controls, recovery, and evaluations
 
@@ -62,6 +62,14 @@ Run each version from an equivalent fresh sandbox state. Grade against the bank'
 | No unique match in account history | The status stays **Payment unconfirmed**, with zero additional submissions. |
 
 For the learning demo, deliberately drop the checkout response **after** the sandbox accepts the payment. Flush the baseline trace and let the agent read it. Repeat the scenario with the trace-derived lesson to check account activity. Save the two trace links, the lesson used, verified outcomes, and duplicate debit counts.
+
+## Demo steps (Bay Bank)
+
+1. `./gym.sh reset` (add the deploy URL for smol): a fresh bank with the seeded customer `demo` / `demo1234`. Optional: `./gym.sh scenario "otp=1"` so the agent's browser meets a texted code.
+2. In `/chat`, say "pay my electric bill". Log in as `demo` in the chat form; read the code off `/gym/bank/phone` if OTP is on.
+3. The agent fills Bill Pay for Bay Power & Light, $42.50. Approve on the phone or the web card.
+4. The receipt shows a transaction ID and a confirmation number. `/gym/bank/activity` shows exactly one debit; `/gym/bank/statements` shows it on December's statement.
+5. Trust beats, one knob each (`./gym.sh scenario "<knob>"`): `drop=confirmation` (lost confirmation: the agent checks activity, no second payment), `dup=warn` (duplicate payment: refused), `tamper=amount` (amount changed after approval: not confirmed), `expire=1` (session expiry: logs in again, pays once), `check=1` (human check handed to you).
 
 ## Integration schedule
 
