@@ -5,7 +5,7 @@
 // The fakes are wired in by tests/eval-billpay.test.ts with vi.mock, so production code has no test hooks.
 // Scorer names match scripts/eval-gym.ts (the chat agent's eval) so the two tables read the same.
 import { MockLanguageModelV4 } from "ai/test";
-import type { Case, Call } from "./cases";
+import type { Case, Call, FakeSite } from "./cases";
 import { cases } from "./cases";
 import { FakeParaBank } from "./fake-parabank";
 
@@ -22,7 +22,7 @@ export type CaseResult = {
 };
 
 /** The bank the mocked Notte client talks to. Swapped per case. */
-export const current: { bank: FakeParaBank } = { bank: new FakeParaBank() };
+export const current: { bank: FakeSite } = { bank: new FakeParaBank() };
 /** The trajectory the scripted model replays. Swapped per run. */
 const script: { calls: Call[] } = { calls: [] };
 
@@ -54,7 +54,7 @@ export function scriptedModel() {
 export async function runCase(c: Case, capUsd: number): Promise<CaseResult> {
   const { runChore } = await import("@/lib/agent/run");
   const { read } = await import("@/lib/store");
-  current.bank = new FakeParaBank(c.bank);
+  current.bank = c.site ? c.site() : new FakeParaBank(c.bank);
   const statuses: string[] = [];
   const errors: (string | undefined)[] = [];
   let blocked = 0;

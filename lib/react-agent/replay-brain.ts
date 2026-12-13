@@ -63,6 +63,16 @@ export function replayBrain(base: string): Brain {
 
       if (/Bill Payment Complete/.test(text))
         return d("finish", { success: true, summary: text.split("\n").find((l) => /Bill Payment to/.test(l)) ?? "Paid.", note: "Paid. Here's the receipt." });
+      // Bay Bank edge cases (lib/gym/bank.ts knobs). Never push a payment past the bank's own warnings.
+      if (/Possible duplicate payment/i.test(text))
+        return d("finish", { success: false, summary: `Bay Bank says this bill was already paid (${text.match(/You already paid ([^\n(]+?) \(/)?.[1] ?? "same payee and amount"}). I didn't pay it again.` });
+      if (/Review your payment/i.test(text))
+        return d("finish", { success: false, summary: `The bank changed the amount after you approved it (now ${text.match(/Amount due\s*\$?([\d,.]+)/)?.[1] ?? "different"}). I didn't confirm. Nothing was paid.` });
+      if (/session has expired/i.test(text) && clickedPay) {
+        // Nothing was booked and the approval was used on the dead click: log in again, refill, ask again.
+        clickedPay = false;
+        approval = "none";
+      }
       if (clickedPay) return d("finish", { success: false, summary: `I clicked Send Payment once but saw no confirmation. Check ${base}/activity before trying again.` });
       if (approval === "denied") return d("finish", { success: false, summary: "Not approved, so I didn't pay." });
       if (/internal error has occurred/i.test(text)) return d("finish", { success: false, summary: "The bank's server failed (internal error). Nothing was paid." });

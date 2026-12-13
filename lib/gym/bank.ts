@@ -69,13 +69,15 @@ type GymDB = {
   seq: number;
   /** Has the demo customer been seeded? Files from before the seed get it on first read; reset with seed=0 turns it off. */
   seeded?: boolean;
+  /** Knobs every new browser session starts with (POST /gym/bank/api/scenario), e.g. for a chat-agent run. */
+  defaults?: Scenario;
 };
 
 /** The seeded demo customer. Fake bank, fake money: this login is public on purpose. */
 export const DEMO = { username: "demo", password: "demo1234", name: "Jordan Lee" } as const;
 
 const file = () => path.resolve(config.dataDir, "gym-bank.json");
-const empty = (): GymDB => ({ users: [], accounts: [], txs: [], payees: [], sessions: [], texts: [], seq: 0 });
+const empty = (): GymDB => ({ users: [], accounts: [], txs: [], payees: [], sessions: [], texts: [], seq: 0, defaults: undefined });
 
 export function readGym(): GymDB {
   let raw: string;
@@ -187,6 +189,10 @@ export function parseScenario(q: URLSearchParams, base: Scenario = {}): Scenario
   }
   return s;
 }
+
+/** Knobs for every new browser session from now on (until the next reset). The URL knobs still win. */
+export const setDefaultScenario = (scenario: Scenario) => updateGym((db) => void (db.defaults = scenario));
+export const defaultScenario = (): Scenario => readGym().defaults ?? {};
 
 export function getSession(token: string | undefined): Session | undefined {
   return token ? readGym().sessions.find((s) => s.token === token) : undefined;

@@ -239,6 +239,16 @@ describe("Bay Bank demo bank", () => {
     expect(Date.now() - t0).toBeGreaterThanOrEqual(240);
   });
 
+  it("scenario API: knobs for every new browser session, cleared by a reset", async () => {
+    const { go, bank } = await client();
+    expect(JSON.parse((await go("/api/scenario?otp=1", {})).text).defaults).toMatchObject({ otp: true });
+    const fresh = await client(); // a new browser: no cookie yet
+    await login(fresh.go);
+    expect((await fresh.go("/otp")).text).toContain("Enter the verification code");
+    await go("/api/reset", {});
+    expect(bank.defaultScenario()).toEqual({});
+  });
+
   it("knob parsing keeps the old names working", async () => {
     const { bank } = await client();
     const q = (s: string) => bank.parseScenario(new URLSearchParams(s));

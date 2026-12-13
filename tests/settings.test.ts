@@ -59,14 +59,23 @@ vi.mock("notte-sdk", () => ({
 const PROXY_VARS = ["NOTTE_SECRET_PROXY_HOSTS", "NOTTE_SECRET_PROXY_SERVER", "NOTTE_SECRET_PROXY_USERNAME", "NOTTE_SECRET_PROXY_PASSWORD", "NOTTE_SECRET_PROXY_CA"];
 const CA = "-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----";
 
+// No network, ever: Photon is "connected" here (key + space), so its texts would otherwise go out over the wire.
+// Every outbound request is recorded and answered locally.
+const sent: Array<{ url: string; body: string }> = [];
 beforeEach(() => {
   fs.rmSync(path.join(env.dir, "db.json"), { force: true });
   fake.vaults.clear();
   fake.created = 0;
   fake.starts.length = 0;
+  sent.length = 0;
+  vi.stubGlobal("fetch", async (url: string | URL | Request, init?: RequestInit) => {
+    sent.push({ url: String(url instanceof Request ? url.url : url), body: String(init?.body ?? "") });
+    return new Response(JSON.stringify({ id: "msg_fake" }), { status: 200, headers: { "Content-Type": "application/json" } });
+  });
 });
 afterEach(() => {
   for (const k of PROXY_VARS) delete process.env[k];
+  vi.unstubAllGlobals();
 });
 afterAll(() => {
   for (const [k, v] of Object.entries(env.saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
@@ -192,5 +201,11 @@ describe("signing in from the vault", () => {
     expect(bank.saved).toBe(2);
     expect(chatEvents(run.id).filter((e) => e.kind === "ask")).toHaveLength(0); // never asked the human
     expect(fs.readFileSync(path.join(env.dir, "db.json"), "utf8")).not.toContain(PASSWORD);
-  });
+    // The only traffic is the (stubbed) Photon "Done" text, and it carries no secret.
+    expect(sent.length).toBeGreaterThan(0);
+    for (const r of sent) {
+      expect(new URL(r.url).hostname).toBe("api.photon.codes");
+      expect(r.body).not.toContain(PASSWORD);
+    }
+  }, 15_000);
 });

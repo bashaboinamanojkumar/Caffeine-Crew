@@ -2,7 +2,7 @@
 // Plain server-rendered HTML forms, no JS, field names like ParaBank's, so the same agent and lessons
 // work on both. Fake money only.
 import {
-  getSession, newSession, patchSession, parseScenario, createUser, checkPassword, sendOtp, userOf, KNOBS, DEMO,
+  getSession, newSession, patchSession, parseScenario, setDefaultScenario, defaultScenario, createUser, checkPassword, sendOtp, userOf, KNOBS, DEMO,
   accountsOf, activityOf, payeesOf, txOf, addPayee, payBill, checkBill, recentDuplicate, billDebits, readGym, resetGym,
   statementMonths, statementsFor, type BillPay,
 } from "@/lib/gym/bank";
@@ -45,6 +45,14 @@ async function api(req: Request, route: string) {
     const r = resetGym({ seed });
     return json({ ok: true, ...r, demo: seed ? { username: DEMO.username } : undefined });
   }
+  // Knobs for every new browser session, e.g. so the chat agent's fresh browser meets an OTP: POST api/scenario?otp=1&dup=warn
+  if (route === "api/scenario") {
+    if (req.method !== "POST") return json({ defaults: defaultScenario() });
+    if (!mayReset(req)) return json({ error: "Setting knobs needs the app token (Authorization: Bearer <APP_TOKEN>)." }, 401);
+    const defaults = parseScenario(new URL(req.url).searchParams);
+    setDefaultScenario(defaults);
+    return json({ ok: true, defaults });
+  }
   return json({ error: "Unknown gym API." }, 404);
 }
 
@@ -58,7 +66,7 @@ async function handle(req: Request, parts: string[]) {
   let cookie: string | undefined;
   const wantsScenario = KNOBS.some((k) => url.searchParams.has(k));
   if (!s) {
-    s = newSession(parseScenario(url.searchParams));
+    s = newSession(parseScenario(url.searchParams, defaultScenario()));
     cookie = setCookie(s.token);
   } else if (wantsScenario) {
     const scenario = parseScenario(url.searchParams, s.scenario);
