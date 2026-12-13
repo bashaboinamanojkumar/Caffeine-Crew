@@ -41,6 +41,59 @@ smolvm machine run --image node:24-alpine --allow-host api.notte.cc \
 # -> SMOL_PLACEHOLDER_...  (the real key stays on the host)
 ```
 
+## Deploy to smol cloud with a public URL
+
+`run.sh` runs one chore and throws the VM away, and a local machine's ports only listen on your own
+`127.0.0.1`. To give the web app and agent a public HTTPS address, for webhooks, your phone or the
+judges, deploy them to [smol cloud](https://smolmachines.com/docs/cloud):
+
+```bash
+# once: create an API key at https://smolmachines.com/console -> API Keys, then in .env:
+#   SMOL_CLOUD_TOKEN=smk_...
+./smol/cloud.sh plan    # what will be sent, secrets hidden; calls nothing
+./smol/cloud.sh         # deploy; prints the URL
+./smol/cloud.sh open    # open it in your browser, logged in
+```
+
+What a deploy does:
+
+1. Stores every key from `.env` as a smol credential bound to its API host, for example
+   `NOTTE_API_KEY` to `api.notte.cc` only. The machine sees only a placeholder.
+2. Creates a `node:24-alpine` machine named `personal-agent` the first time, with port 3000
+   published and public ingress turned on. Its workload waits for a build, then runs `next start` and
+   restarts it whenever it exits.
+3. Uploads the repo as git sees it, so `.env`, `node_modules` and `.data` stay home. Then it runs
+   `npm ci && npm run build` inside the machine as a job and streams the output.
+4. Restarts the server, waits until the public URL answers, and sets `APP_URL` to it.
+
+Run it again to redeploy: same machine, and the data in `/workspace/data` is kept.
+
+Anyone with the URL reaches the app, so it is gated by `APP_TOKEN`. If `.env` has neither
+`APP_TOKEN` nor `SMOL_APP_TOKEN`, the first deploy generates `SMOL_APP_TOKEN` and saves it to
+`.env`. Your local app is not affected. `./smol/cloud.sh open` logs you in without showing the token on
+screen, so it is safe in a recording. Photon and Primitive webhooks stay open at
+`<url>/api/photon/webhook` and `<url>/api/primitive/webhook`, and they check their signatures.
+
+Other commands:
+
+```bash
+./smol/cloud.sh status          # state, ready, url
+./smol/cloud.sh logs 200        # server log
+./smol/cloud.sh exec 'ls /workspace'
+./smol/cloud.sh stop            # compute billing stops; the disk is kept
+./smol/cloud.sh start
+./smol/cloud.sh destroy         # delete the machine, its disk and its stored credentials
+```
+
+Things to know:
+
+- A credential is bound when the machine is created. If you add a key to `.env` later, run
+  `./smol/cloud.sh destroy` and deploy again.
+- Outbound network is open in the cloud machine. `run.sh` keeps the local egress allowlist.
+- On plans without always-on machines, smol stops an idle machine. The next request to the URL wakes
+  it, and the server starts again on its own. A run that waits for an approval with no traffic
+  can be cut off this way. Set `SMOL_AUTO_STOP_SECONDS` in `.env` to change the idle timeout.
+
 ## From a coding agent
 
 The smol MCP server lets Claude Code, Cursor and friends create and drive machines:

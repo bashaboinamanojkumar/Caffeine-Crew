@@ -44,6 +44,7 @@ npm run chore -- pay-electric-bill     # approve with y/N in the terminal, or in
 npm run eval -- pay-electric-bill 3    # 3 runs in a row: success, steps, time, lessons used
                                        # (each paid run counts toward MAX_DAILY_USD; raise it for long evals)
 ./smol/run.sh pay-electric-bill        # same chore inside a smol microVM (see smol/README.md)
+./smol/cloud.sh                        # deploy the web app to a smol cloud machine with a public URL
 ```
 
 ## How it works
@@ -96,7 +97,7 @@ lib/adapters/           photon.ts, primitive.ts, notify.ts, webhook signatures
 lib/tracing.ts          traceroot
 lib/llm.ts              pluggable model
 scripts/                chore, connect, eval, doctor, e2e-notte (live test)
-smol/                   run.sh + README for the microVM
+smol/                   run.sh (local microVM), cloud.sh (public deploy) + README
 ```
 
 ## Add your own chore
@@ -135,7 +136,7 @@ Everything is in [`lib/notte.ts`](lib/notte.ts) and [`lib/agent/tools.ts`](lib/a
 
 ### smol machines · [smolmachines.com/docs](https://smolmachines.com/docs)
 
-[`smol/run.sh`](smol/run.sh) runs a chore in a microVM with an egress allowlist and `--credential` key injection, so keys never enter the VM. Details in [`smol/README.md`](smol/README.md). MCP: `npx -y smolmachines-mcp`.
+[`smol/run.sh`](smol/run.sh) runs a chore in a microVM with an egress allowlist and `--credential` key injection, so keys never enter the VM. [`smol/cloud.sh`](smol/cloud.sh) deploys the web app to a smol cloud machine and prints its public URL, with the same key protection. Details in [`smol/README.md`](smol/README.md). MCP: `npx -y smolmachines-mcp`.
 
 ### traceroot · [traceroot.ai/docs](https://traceroot.ai/docs)
 
