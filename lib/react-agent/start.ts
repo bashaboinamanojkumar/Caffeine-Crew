@@ -10,7 +10,8 @@ import type { Browser } from "./browser";
 import { runReactLoop, type Brain, type LoopOptions } from "./loop";
 import { postEvent, registerRun, unregisterRun, onStop, activeRuns } from "./chat";
 import { clearSecrets } from "./secrets";
-import { chatTask, type ChatTaskId } from "./tasks";
+import { chatTask, defaultTarget, type ChatTaskId, type Target } from "./tasks";
+import { billDebits } from "../gym/bank";
 
 export type ChatRunDeps = {
   openBrowser?: (profileId: string) => Promise<{ browser: Browser; sessionId: string; viewerUrl: string }>;
@@ -22,8 +23,6 @@ export type ChatRunDeps = {
   waits?: LoopOptions["waits"];
   maxSteps?: number;
 };
-
-const PARABANK = "parabank.parasoft.com";
 
 async function defaultOpenBrowser(profileId: string) {
   const { NotteBrowser } = await import("./notte-browser");
@@ -37,10 +36,15 @@ async function defaultBrain() {
 }
 
 /** Start a run in the background. Refuses if another run is going: one browser, one payment at a time. */
-export function startChatRun(taskId: ChatTaskId, deps: ChatRunDeps = {}, userId = "me"): { run?: Run; reason?: string; done?: Promise<Run> } {
+export function startChatRun(
+  taskId: ChatTaskId,
+  deps: ChatRunDeps = {},
+  target: Target = defaultTarget(),
+  userId = "me",
+): { run?: Run; reason?: string; done?: Promise<Run> } {
   const busy = activeRuns()[0];
   if (busy) return { reason: `A run is already going (${busy.status.replace("_", " ")}). Say "stop" to end it first.` };
-  const t = chatTask(taskId);
+  const t = chatTask(taskId, target);
   const run: Run = {
     id: id("run"),
     userId,
@@ -52,16 +56,16 @@ export function startChatRun(taskId: ChatTaskId, deps: ChatRunDeps = {}, userId 
   };
   update((db) => void db.runs.push(run));
   postEvent({ runId: run.id, role: "agent", kind: "status", text: `${t.title}: starting a browser…` });
-  const done = execute(run, taskId, deps).catch((e) => {
+  const done = execute(run, taskId, target, deps).catch((e) => {
     console.error("[chat run]", e instanceof Error ? e.message : e);
     return read().runs.find((r) => r.id === run.id)!;
   });
   return { run, done };
 }
 
-async function execute(run: Run, taskId: ChatTaskId, deps: ChatRunDeps): Promise<Run> {
+async function execute(run: Run, taskId: ChatTaskId, target: Target, deps: ChatRunDeps): Promise<Run> {
   initTracing();
-  const t = chatTask(taskId);
+  const t = chatTask(taskId, target);
   const signal = registerRun(run.id);
   const patch = (p: Partial<Run>) => update((db) => Object.assign(db.runs.find((r) => r.id === run.id)!, p));
   let browser: Browser | undefined;
@@ -84,7 +88,8 @@ async function execute(run: Run, taskId: ChatTaskId, deps: ChatRunDeps): Promise
         brain: deps.brain ?? (await defaultBrain()),
         signal,
         lessons: lessonsFor(run.choreId),
-        allowedHosts: [PARABANK],
+        allowedHosts: t.allowedHosts,
+        blockedUrls: t.blockedUrls,
         maxSteps: deps.maxSteps,
         waits: deps.waits,
         onLoginSaved: () =>
@@ -103,9 +108,13 @@ async function execute(run: Run, taskId: ChatTaskId, deps: ChatRunDeps): Promise
         patch({ status: "failed", error: result.error ?? "Ran out of steps without finishing." });
         return;
       }
-      // Don't take the agent's word for a payment: ask the page.
+      // Don't take the agent's word for a payment. On our gym the bank's own ledger decides: exactly one
+      // matching debit since the run started. Elsewhere, ask the final page.
       let verified = result.finished!.success;
-      if (verified && t.successCheck) {
+      const ownGym = target === "gym" && !process.env.GYM_URL;
+      if (verified && t.successCheck && ownGym) {
+        verified = billDebits({ payee: "Bay Power & Light", amount: 42.5 }).filter((d) => d.at >= run.startedAt).length === 1;
+      } else if (verified && t.successCheck) {
         verified = await (deps.verify ?? (async (sid, q) => (await notte().sessions.check(sid, { question: q })).probability >= 0.5))(opened.sessionId, t.successCheck).catch(
           () => false,
         );

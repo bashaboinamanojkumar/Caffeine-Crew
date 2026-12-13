@@ -104,9 +104,9 @@ describe("chat intents", () => {
     for (const t of ["pay my electric bill", "status", "yes"]) expect(isStopIntent(t)).toBe(false);
   });
   it("maps requests to tasks", () => {
-    expect(taskForText("pay my electric bill")).toBe("pay-bill");
-    expect(taskForText("register me on parabank")).toBe("connect");
-    expect(taskForText("log in")).toBe("connect");
+    expect(taskForText("pay my electric bill")).toEqual({ id: "pay-bill", target: "gym" });
+    expect(taskForText("register me on parabank")).toEqual({ id: "connect", target: "parabank" });
+    expect(taskForText("log in")).toEqual({ id: "connect", target: "gym" });
     expect(taskForText("hello")).toBeUndefined();
   });
 });

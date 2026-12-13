@@ -117,7 +117,7 @@ async function startRun(m: Awaited<ReturnType<typeof load>>, bank: FakeParaBank,
     verify: async () => bank.page === "done",
     learn: false,
     waits: fast,
-  });
+  }, "parabank");
   expect(started.run).toBeDefined();
   return { ...s, runId: started.run!.id, done: started.done! };
 }

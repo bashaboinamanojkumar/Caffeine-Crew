@@ -76,6 +76,8 @@ export type LoopOptions = {
   lessons?: string[];
   /** Hosts goto may open, e.g. ["parabank.parasoft.com"]. Empty = any. */
   allowedHosts?: string[];
+  /** URLs goto must never open, even on an allowed host (e.g. the gym's "phone" where OTPs arrive). */
+  blockedUrls?: RegExp[];
   maxSteps?: number;
   /** How many times to hand a CAPTCHA to the human before giving up. */
   maxHandoffs?: number;
@@ -212,6 +214,7 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
       case "goto": {
         const url = input.url as string;
         if (!hostAllowed(url, o.allowedHosts ?? [])) return { blocked: true, message: `Only ${o.allowedHosts!.join(", ")} is allowed in this chore.` };
+        if (o.blockedUrls?.some((r) => r.test(url))) return { blocked: true, message: "That page is the human's, not yours. Ask them with ask_user instead." };
         stale = true;
         return await browser.goto(url);
       }
