@@ -6,6 +6,7 @@
 #   ./eval.sh           the 6 cases on this checkout ("after")
 #   ./eval.sh before    the same cases on lib/ from before the fix (main 9d1ff0e), via git archive
 #   ./eval.sh both      before, then after: the before/after table for the pitch
+#   ./eval.sh bench     personal-agent-bench's bill-pay traps replayed offline (not a bench score)
 #   ./eval.sh test      every unit test, same container
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -22,8 +23,8 @@ docker build -q --target test -t "$IMAGE" . >/dev/null
 eval_in_docker() {
   local label="$1"; shift
   echo; echo "== ${label}"
-  docker run --rm --network none "$@" "$IMAGE" sh -c '
-    EVAL_REPORT=/tmp/eval.md ./node_modules/.bin/vitest run tests/eval-billpay.test.ts --reporter=dot >/tmp/log 2>&1; s=$?
+  docker run --rm --network none -e EVAL_FILE="${EVAL_FILE:-tests/eval-billpay.test.ts}" "$@" "$IMAGE" sh -c '
+    EVAL_REPORT=/tmp/eval.md ./node_modules/.bin/vitest run "$EVAL_FILE" --reporter=dot >/tmp/log 2>&1; s=$?
     cat /tmp/eval.md 2>/dev/null || tail -40 /tmp/log
     exit $s'
 }
@@ -41,6 +42,7 @@ case "$mode" in
   after)  eval_in_docker "after: this checkout" ;;
   before) before ;;
   both)   before; eval_in_docker "after: this checkout" ;;
+  bench)  EVAL_FILE=tests/eval-bench-traps.test.ts eval_in_docker "personal-agent-bench bill-pay traps, offline (not a bench score)" ;;
   test)   docker run --rm --network none "$IMAGE" ;;
-  *)      sed -n '2,10p' "$0"; exit 1 ;;
+  *)      sed -n '2,11p' "$0"; exit 1 ;;
 esac
