@@ -41,7 +41,7 @@ export function buildMessages(ctx: BrainContext, screenshots = useScreenshots())
   const messages: ModelMessage[] = [
     {
       role: "user",
-      content: `Task:\n${ctx.task}${ctx.lessons.length ? `\n\nLessons from earlier runs:\n- ${ctx.lessons.join("\n- ")}` : ""}`,
+      content: `Task:\n${ctx.task}${ctx.lessons.length ? `\n\nWhat you remember from earlier runs (how-to lessons, facts and preferences, past runs):\n- ${ctx.lessons.join("\n- ")}` : ""}`,
     },
   ];
   const turns = ctx.turns.slice(-KEEP_TURNS);

@@ -6,7 +6,7 @@ import { initTracing, observe, updateCurrentTrace, getCurrentTraceId, flushTrace
 import { read, update, id, now, type Run } from "../store";
 import { getChore } from "./chores";
 import { buildTools, type ToolCtx } from "./tools";
-import { learnFromRun, lessonsFor } from "./learn";
+import { learnFromRun, recallForRun } from "./learn";
 import { notify } from "../adapters/notify";
 import { config } from "../config";
 import { preloadVaultSecrets, vaultLoginHint } from "../vault";
@@ -50,7 +50,7 @@ export async function runChore(choreId: string, opts: RunOptions = {}): Promise<
     const ctx: ToolCtx = { runId: run.id, sessionId, elements: new Map(), invoiceId: opts.invoiceId ?? chore.payment?.invoiceId };
     try {
       await notte().sessions.execute(sessionId, { type: "goto", url: chore.startUrl });
-      const lessons = lessonsFor(choreId);
+      const lessons = await recallForRun(run, chore.task).catch(() => [] as string[]);
       // A saved login from the user's Notte vault lets the agent sign in again when the session expired.
       // The model gets placeholders only; tools.ts fill swaps in the values (lib/vault.ts).
       const saved = await preloadVaultSecrets(run.id, chore.loginUrl, userId).catch((e) => void console.warn("[vault]", e instanceof Error ? e.message : e));

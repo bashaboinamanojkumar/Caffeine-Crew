@@ -12,7 +12,10 @@ export async function GET() {
     chores: chores.filter((c) => !c.template).map(({ id, title, loginUrl }) => ({ id, title, loginUrl })),
     sites: db.sites,
     runs: db.runs.slice(-5).reverse().map(({ steps, ...r }) => ({ ...r, stepCount: steps.length })),
-    lessons: db.lessons.slice(-8).reverse(),
+    // Procedural memories are the lessons now (lib/memory.ts); the old list until the first memory read migrates it.
+    lessons: db.memoryMigrated
+      ? (db.memories ?? []).filter((m) => m.type === "procedural" && !m.archived).slice(-8).reverse().map((m) => ({ text: m.content }))
+      : db.lessons.slice(-8).reverse(),
     messages: db.messages.slice(-6).reverse(),
     limits: { maxPerPaymentUsd: config.trust.maxPerPaymentUsd, maxDailyUsd: config.trust.maxDailyUsd },
   });

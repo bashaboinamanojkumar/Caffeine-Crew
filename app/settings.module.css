@@ -47,3 +47,6 @@
 .set { color: #00675a; }
 .mock { color: #8a6400; }
 .missing { color: #a32411; }
+.tabs { display: flex; gap: 0; padding: 0 18px; border-bottom: 2px solid var(--ink); background: #eeeeec; }
+.tabs button { padding: 8px 14px; font-size: 13.5px; background: transparent; border: none; box-shadow: none; border-bottom: 3px solid transparent; border-radius: 0; margin-bottom: -2px; }
+.tabs .tabOn { border-bottom-color: var(--ink); background: var(--paper); }

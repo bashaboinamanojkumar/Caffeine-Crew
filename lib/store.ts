@@ -46,6 +46,29 @@ export type Approval = {
   invoiceId?: string;
 };
 export type Lesson = { choreId: string; text: string; fromRunId: string; at: string };
+/** See lib/memory.ts. Decay is computed from the timestamps, never stored. */
+export type MemoryType = "episodic" | "semantic" | "procedural";
+export type Memory = {
+  id: string;
+  userId: string;
+  type: MemoryType;
+  content: string;
+  /** "user", or the id of the run that wrote it. */
+  source: string;
+  /** A chore id: only used on runs of that chore. Unset = everywhere. */
+  scope?: string;
+  createdAt: string;
+  updatedAt: string;
+  lastUsedAt?: string;
+  /** Strength, 0..1. Each use moves it toward 1. */
+  importance: number;
+  uses: number;
+  /** Never decays, never archived. */
+  pinned?: boolean;
+  /** Faded below the threshold (or put away by the user). Hidden from the agent, kept for the user. */
+  archived?: boolean;
+  archivedAt?: string;
+};
 /**
  * One entry in the chat with the ReAct agent (app/chat). Never holds a password or one-time code:
  * secret answers are stored as "••••" and the real values stay in memory (lib/react-agent/secrets.ts).
@@ -70,7 +93,10 @@ type DB = {
   sites: Site[];
   runs: Run[];
   approvals: Approval[];
+  /** Legacy, read once into memories as procedural items (lib/memory.ts). */
   lessons: Lesson[];
+  memories?: Memory[];
+  memoryMigrated?: boolean;
   messages: Message[];
   chat: ChatEvent[];
   /** Non-secret labels for vault logins, by user then domain. The secrets themselves live in the Notte vault. */

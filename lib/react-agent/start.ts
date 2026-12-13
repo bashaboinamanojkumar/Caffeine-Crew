@@ -3,7 +3,7 @@
 import { read, update, id, now, type Run } from "../store";
 import { ensureProfile, startAgentSession, notte } from "../notte";
 import { initTracing, observe, getCurrentTraceId, flushTraces, tracingActive } from "../tracing";
-import { lessonsFor, learnFromRun } from "../agent/learn";
+import { recallForRun, learnFromRun } from "../agent/learn";
 import { notify } from "../adapters/notify";
 import { getChore } from "../agent/chores";
 import type { Browser } from "./browser";
@@ -110,7 +110,8 @@ async function execute(run: Run, taskId: ChatTaskId, target: Target, deps: ChatR
         browser,
         brain: deps.brain ?? (await defaultBrain(target)),
         signal,
-        lessons: lessonsFor(run.choreId),
+        // Top memories of each type (how-to, facts, past runs) for this chore. See lib/memory.ts.
+        lessons: await recallForRun(run, t.task).catch((e) => (console.warn("[memory]", e instanceof Error ? e.message : e), [])),
         allowedHosts: t.allowedHosts,
         blockedUrls: t.blockedUrls,
         maxSteps: deps.maxSteps,
@@ -168,7 +169,9 @@ async function execute(run: Run, taskId: ChatTaskId, target: Target, deps: ChatR
     text: done.stopped ? "Stopped. The browser is closed and nothing more will be clicked." : done.status === "succeeded" ? `Done. ${done.summary ?? ""}` : `Not done: ${done.error ?? done.summary ?? "unknown error"}`,
   });
   await notify(`${done.status === "succeeded" ? "Done" : done.stopped ? "Stopped" : "Failed"}: ${t.title}. ${done.summary ?? done.error ?? ""}`).catch(() => {});
-  if (deps.learn !== false && !done.stopped && done.steps.length > 0 && process.env.CHAT_BRAIN !== "replay") await learnFromRun(done).catch((e) => console.error("[learn]", e instanceof Error ? e.message : e));
+  // Remember the run (episodic, always) and, with a real model, learn lessons from its trace (procedural).
+  if (deps.learn !== false && done.steps.length > 0)
+    await learnFromRun(done, { llm: !done.stopped && process.env.CHAT_BRAIN !== "replay" }).catch((e) => console.error("[learn]", e instanceof Error ? e.message : e));
   await flushTraces();
   return read().runs.find((r) => r.id === run.id)!;
 }

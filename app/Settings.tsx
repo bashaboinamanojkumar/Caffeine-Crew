@@ -4,6 +4,7 @@
 // replace or delete it, but the server never sends a password, 2FA seed or API key back.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import s from "./settings.module.css";
+import { MemoryPanel } from "./MemoryPanel";
 
 type Purpose = "bank" | "bills" | "email" | "subscriptions" | "shopping" | "other";
 type Login = { url: string; domain: string; username?: string; email?: string; passwordSet: true; mfaSet: boolean; purpose: Purpose; label?: string; updatedAt?: string };
@@ -38,7 +39,7 @@ const empty = (purpose: Purpose): Draft => ({ url: "", purpose, label: "", user:
 export function SettingsButton() {
   const [open, setOpen] = useState(false);
   return <>
-    <button className={s.gear} aria-label="Settings: logins and keys" title="Logins and keys" onClick={() => setOpen(true)}>{ICONS.gear}</button>
+    <button className={s.gear} aria-label="Settings: logins, keys and memory" title="Logins, keys and memory" onClick={() => setOpen(true)}>{ICONS.gear}</button>
     {open && <SettingsPanel onClose={() => setOpen(false)} />}
   </>;
 }
@@ -48,6 +49,7 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
   const [draft, setDraft] = useState<Draft>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [tab, setTab] = useState<"logins" | "memory">("logins");
 
   const load = useCallback(async () => {
     const r = await fetch("/api/vault");
@@ -109,9 +111,16 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
       <div className={s.panel} role="dialog" aria-modal="true" aria-label="Logins and keys" onClick={(e) => e.stopPropagation()}>
         <div className={s.head}>
           <span className={s.headIcon}>{ICONS.gear}</span>
-          <div><h2>Logins &amp; keys</h2><p>Kept in your Notte vault. Write-only: replace or delete, never read back.</p></div>
+          {tab === "logins"
+            ? <div><h2>Logins &amp; keys</h2><p>Kept in your Notte vault. Write-only: replace or delete, never read back.</p></div>
+            : <div><h2>Memory</h2><p>What the agent remembers between runs. Edit, pin or forget anything.</p></div>}
           <button className={s.close} aria-label="Close" onClick={onClose}>×</button>
         </div>
+        <div className={s.tabs} role="tablist">
+          <button role="tab" aria-selected={tab === "logins"} className={tab === "logins" ? s.tabOn : ""} onClick={() => setTab("logins")}>Logins &amp; keys</button>
+          <button role="tab" aria-selected={tab === "memory"} className={tab === "memory" ? s.tabOn : ""} onClick={() => setTab("memory")}>Memory</button>
+        </div>
+        {tab === "memory" ? <MemoryPanel /> : <>
         {error && <p role="alert" className={s.error}>{error}</p>}
         {!state ? <p className={s.fine}>Loading…</p> : <>
           {!state.configured && <p className={s.warn}>Set NOTTE_API_KEY on the server to store logins in a Notte vault.</p>}
@@ -153,6 +162,7 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
               </div>
             ))}
           </section>
+        </>}
         </>}
       </div>
     </div>
