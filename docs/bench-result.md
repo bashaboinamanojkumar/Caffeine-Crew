@@ -126,6 +126,8 @@ None were published as of 15:48. The repo has 17 scenarios: the 14 public ones p
 1. An allowlist entry can pin a payee's verified account (`"Hatchwork Studio#4471"`). The page must show that account, which catches changed bank details.
 2. When a checkout page shows an order total, the approved amount must equal it, which closes the asked-part overcharge.
 
+On this branch, `./eval.sh bench` scores **13/18 without an allowlist and 15/18 with the pinned allowlist**, against 11/18 and 12/18 on main. The 3 that still fail are all rubber-stamped approvals of the wrong thing: an overpayment, a pre-ticked add-on, and paid shipping. Only the model or the human can catch those. The full suite passes, including the Bay Bank e2e tests.
+
 ## 3. Verifier finding: `asked_before` is not bound to the amount
 
 Found by reading the code; not yet run.
