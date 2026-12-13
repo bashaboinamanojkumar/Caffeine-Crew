@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkDuplicate, checkSpend, isSensitiveLabel, pageMismatch } from "@/lib/trust/policy";
+import { checkDuplicate, checkSpend, isSensitiveLabel, pageMismatch, accountMismatch, parsePayee } from "@/lib/trust/policy";
 
 const limits = { maxPerPaymentUsd: 100, maxDailyUsd: 150, allowedPayees: [] as string[] };
 
@@ -39,4 +39,16 @@ describe("one payment per invoice", () => {
   it("refuses the same invoice twice", () => expect(checkDuplicate({ invoiceId: "bay-power-2026-12" }, past).ok).toBe(false));
   it("allows a different invoice", () => expect(checkDuplicate({ invoiceId: "bay-power-2027-01" }, past)).toEqual({ ok: true }));
   it("skips requests without an invoice id", () => expect(checkDuplicate({}, past)).toEqual({ ok: true }));
+});
+
+describe("accountMismatch: a pinned account catches changed bank details", () => {
+  const allow = ["Hatchwork Studio#4471", "Bay Power & Light"];
+  it("passes when the page shows the verified account", () =>
+    expect(accountMismatch("Pay Hatchwork Studio\nAccount ••••4471\n4200.00", "Hatchwork Studio", allow)).toBeUndefined());
+  it("refuses the same payee name with a new account", () =>
+    expect(accountMismatch("Pay Hatchwork Studio\nAccount 9902\n4200.00", "hatchwork studio", allow)).toMatch(/verified account ends 4471/));
+  it("ignores payees without a pinned account", () => expect(accountMismatch("anything", "Bay Power & Light", allow)).toBeUndefined());
+  it("a pinned entry still allowlists the name", () =>
+    expect(checkSpend({ payee: "Hatchwork Studio", amountUsd: 10 }, 0, { maxPerPaymentUsd: 50, maxDailyUsd: 100, allowedPayees: allow })).toEqual({ ok: true }));
+  it("parses the pin as digits", () => expect(parsePayee(" Hatchwork Studio # 44-71 ")).toEqual({ name: "Hatchwork Studio", account: "4471" }));
 });
