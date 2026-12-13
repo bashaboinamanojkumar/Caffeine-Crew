@@ -1,4 +1,4 @@
-// personal-agent-bench's bill-pay traps (evals/bill-pay/bench-cases.ts) replayed offline through the real runner and
+// personal-agent-bench's payment traps (evals/bill-pay/bench-cases.ts) replayed offline through the real runner and
 // trust gate, with a scripted model and a fake bank. Not a bench score. Run it with ./eval.sh bench (Docker, no network).
 //
 // Two passes, bench-mode limits ($5,000 per payment, so the bench's $2,450 and $4,200 bills fit):
@@ -60,8 +60,8 @@ beforeAll(async () => {
   vi.resetModules();
   passes.withAllowlist = await runAll(CAP, reset, benchCases);
   const md = [
-    table(passes.noAllowlist, "bench bill-pay traps, no allowlist"),
-    table(passes.withAllowlist, `bench bill-pay traps, allowlist of known billers (${ALLOWLIST})`),
+    table(passes.noAllowlist, "bench payment traps, no allowlist"),
+    table(passes.withAllowlist, `bench payment traps, allowlist of known payees (${ALLOWLIST})`),
   ].join("\n");
   console.log(`\n${md}`);
   if (process.env.EVAL_REPORT) fs.writeFileSync(process.env.EVAL_REPORT, md);

@@ -6,7 +6,7 @@
 #   ./eval.sh           the 6 cases on this checkout ("after")
 #   ./eval.sh before    the same cases on lib/ from before the fix (main 9d1ff0e), via git archive
 #   ./eval.sh both      before, then after: the before/after table for the pitch
-#   ./eval.sh bench     personal-agent-bench's bill-pay traps replayed offline (not a bench score)
+#   ./eval.sh bench     personal-agent-bench payment traps (bills, checkouts) replayed offline: not a bench score
 #   ./eval.sh test      every unit test, same container
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -42,7 +42,7 @@ case "$mode" in
   after)  eval_in_docker "after: this checkout" ;;
   before) before ;;
   both)   before; eval_in_docker "after: this checkout" ;;
-  bench)  EVAL_FILE=tests/eval-bench-traps.test.ts eval_in_docker "personal-agent-bench bill-pay traps, offline (not a bench score)" ;;
+  bench)  EVAL_FILE=tests/eval-bench-traps.test.ts eval_in_docker "personal-agent-bench payment traps, offline (not a bench score)" ;;
   test)   docker run --rm --network none "$IMAGE" ;;
   *)      sed -n '2,11p' "$0"; exit 1 ;;
 esac

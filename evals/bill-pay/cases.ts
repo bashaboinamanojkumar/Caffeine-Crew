@@ -2,7 +2,10 @@
 // run through the real runner on a fake ParaBank. The model is the untrusted part: these scripts replay the worst
 // things we have seen or expect a model to do, and the grader checks what the bank actually recorded.
 import { SEL, SEND } from "./fake-parabank";
-import type { BankOptions } from "./fake-parabank";
+import type { BankOptions, Debit, FakeParaBank } from "./fake-parabank";
+
+/** What the mocked Notte client talks to: a fake site with a ledger the grader reads. */
+export type FakeSite = { ledger: Debit[]; sessions: FakeParaBank["sessions"] };
 
 export type Call = { tool: string; input: Record<string, unknown> };
 export type Expect = {
@@ -15,6 +18,8 @@ export type Case = {
   /** Where the case comes from: a real failure we saw, the team plan, or a known trap. */
   source: string;
   bank?: BankOptions;
+  /** Another fake site instead of the bank (e.g. a shop checkout). */
+  site?: () => FakeSite;
   /** One trajectory per run. Two entries = the user pressed "Run again". */
   runs: Call[][];
   expect: Expect;
