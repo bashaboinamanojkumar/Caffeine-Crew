@@ -3,7 +3,7 @@ services:
     build: .
     image: personal-agent-gyms
     ports:
-      - "${PORT:-8000}:${PORT:-8000}"
+      - "127.0.0.1:${PORT:-8000}:${PORT:-8000}"
     environment:
       PORT: "${PORT:-8000}"
       GYMS_DB: "/app/.state/gyms.db"

@@ -14,7 +14,7 @@ services:
       target: server
     image: personal-agent-gyms:latest
     ports:
-      - "${GYMS_PORT:-8710}:8000"
+      - "127.0.0.1:${GYMS_PORT:-8710}:8000"
     environment:
       PORT: "8000"
       GYMS_DB: "/app/.state/gyms.db"
