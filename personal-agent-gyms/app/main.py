@@ -154,7 +154,7 @@ async def harness_form():
     return HTMLResponse(
         '<!doctype html><title>Harness</title><form method="post" action="/harness">'
         '<label>Harness token <input name="token" type="password" autocomplete="off"></label> '
-        '<button type="submit">Unlock grants, clock, reset and scores</button></form>'
+        '<button type="submit">Open the harness</button></form>'
     )
 
 

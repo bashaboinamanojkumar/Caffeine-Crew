@@ -29,11 +29,10 @@ The container image is defined and unbuilt.
 
 ## Verified
 
-- `.venv/bin/python -m pytest -q` → 33 passed.
+- `./gyms.sh test` (pytest in Docker) → 52 passed.
 - `node tools/copy-gate.mjs`, `contrast.mjs`, `legibility.mjs`, `egress.mjs` →
   all pass.
-- Ten routes loaded in headless Chrome with `PAGE-ERRORS: []` and `CONSOLE: []`;
-  screenshots in `evidence/rendered/`.
+- Ten routes loaded in headless Chrome with `PAGE-ERRORS: []` and `CONSOLE: []`.
 
 ## Not verified
 

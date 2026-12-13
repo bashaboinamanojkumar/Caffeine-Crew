@@ -241,6 +241,7 @@ DATA_DIR=.data/eval npx tsx scripts/eval-gym.ts   # traceroot eval over 6 gym sc
   - `./gyms.sh test` runs their pytest suite.
   - `./gyms.sh solve` runs and grades every reference solution.
   - `./gyms.sh stop` stops them.
+  - Grants, the clock, resets and scores are harness-only: they need the token in `.gyms-harness-token` (open `/harness` to paste it). The agent drives only the pages.
 - **Landing-page ROI** ([app/Roi.tsx](app/Roi.tsx)) reads [lib/roi/measured.json](lib/roi/measured.json). `./gyms.sh roi` rewrites that file in Docker, offline: it runs the card-offers and bill-pay errands through the real chat loop with the replay brain, then grades each run with its gym's judge. `./gyms.sh rewards` runs these tests in Docker.
 
 

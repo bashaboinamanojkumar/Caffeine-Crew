@@ -64,14 +64,18 @@ let skipped = 0;
 for (const file of walk(APP)) {
   if (!/\.(py|js|html|css)$/.test(file)) continue;
   const text = stripComments(readFileSync(file, 'utf8'), file);
+  // Line by line: an allow-list entry excuses only a match on a line that itself carries the allowed
+  // pattern. (It used to excuse the whole file, so any call site in app/main.py passed.)
+  const lines = text.split('\n');
   for (const [pattern, label] of CALL_SITES) {
-    if (!pattern.test(text)) continue;
-    const allowed = ALLOW.find((a) => file.endsWith(a.file) && a.pattern.test(text));
-    if (allowed) {
-      skipped += 1;
-      continue;
-    }
-    findings.push(`${relative(ROOT, file)}: outbound call site (${label})`);
+    lines.forEach((line, i) => {
+      if (!pattern.test(line)) return;
+      if (ALLOW.some((a) => file.endsWith(a.file) && a.pattern.test(line))) {
+        skipped += 1;
+        return;
+      }
+      findings.push(`${relative(ROOT, file)}:${i + 1}: outbound call site (${label})`);
+    });
   }
 }
 
