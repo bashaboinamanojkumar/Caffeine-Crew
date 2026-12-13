@@ -1,58 +1,134 @@
+/* Liquid Glass. Content sits on near-white surfaces; glass is the control layer (bars, windows, drawers, capsules)
+   floating over a soft wallpaper. Concentric corners: window 26px, content inside it 18px (26 - 8px gap), cards 16px.
+   The old token names (--ink, --muted, --paper, --accent) stay as aliases so any style that still uses them reads well. */
 * { box-sizing: border-box; }
-:root { --ink: #191921; --muted: #53545f; --paper: #fafaf7; --accent: #c6c4ff; }
-body { margin: 0; background: #399694; color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+:root {
+  --label: #1d1d1f; --label2: rgba(60, 60, 67, .68); --label3: rgba(60, 60, 67, .42);
+  --sep: rgba(60, 60, 67, .12); --fill: rgba(118, 118, 128, .13); --fill2: rgba(118, 118, 128, .075);
+  --blue: #0a7aff; --green: #34c759; --orange: #ff9500; --red: #ff3b30; --indigo: #5e5ce6; --gray: #8e8e93;
+  --green-text: #1c7434; --orange-text: #a85600; --red-text: #c0231b; --blue-text: #005fcc;
+  --content: rgba(255, 255, 255, .78);
+  --glass: rgba(255, 255, 255, .42);
+  --glass-blur: blur(30px) saturate(190%);
+  --rim: inset 0 1px 0 rgba(255, 255, 255, .8), inset 0 0 0 .5px rgba(255, 255, 255, .45);
+  --shadow-window: 0 40px 90px -30px rgba(38, 40, 100, .42), 0 14px 34px -14px rgba(38, 40, 100, .28);
+  --shadow-card: 0 0 0 .5px rgba(60, 60, 67, .1), 0 4px 16px -8px rgba(38, 40, 100, .28);
+  --r-window: 26px; --r-pane: 18px; --r-card: 16px;
+  --primary: linear-gradient(180deg, #2b8cff, #0a72f5);
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --ink: var(--label); --muted: var(--label2); --paper: var(--content); --accent: rgba(10, 122, 255, .14);
+}
+html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+body {
+  margin: 0; min-height: 100vh; color: var(--label); font: 14px/1.45 var(--font); letter-spacing: -.003em;
+  background:
+    radial-gradient(60vw 48vw at -4% -6%, rgba(110, 165, 255, .85), transparent 62%),
+    radial-gradient(48vw 42vw at 104% 2%, rgba(255, 160, 210, .78), transparent 60%),
+    radial-gradient(56vw 50vw at 78% 70%, rgba(168, 140, 255, .66), transparent 62%),
+    radial-gradient(50vw 44vw at 2% 86%, rgba(255, 196, 140, .78), transparent 60%),
+    radial-gradient(40vw 34vw at 44% 34%, rgba(140, 228, 210, .6), transparent 66%),
+    #eef0f8;
+  background-attachment: fixed;
+}
+
+/* Shared glass material: add .glass to any floating control surface.
+   The blur lives on a ::before layer, never on the element itself: backdrop-filter on an element makes it the
+   containing block for position: fixed children, which would trap drawers and dialogs rendered inside it. */
+.glass, header, .browser, aside { position: relative; isolation: isolate; }
+.glass::before, header::before, .browser::before, aside::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+}
+.glass { box-shadow: var(--rim), 0 10px 30px -10px rgba(38, 40, 100, .25); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass::before, header::before, .browser::before, aside::before { background: rgba(255, 255, 255, .9); }
+}
+
 header, .brand, .bar, .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-header { padding: 0 3vw; height: 46px; background: var(--paper); border-bottom: 2px solid; }
-.brand { font-size: 17px; font-weight: 700; letter-spacing: -.5px; }
+/* Top bar: a floating glass capsule. */
+header {
+  position: sticky; top: 12px; z-index: 20; margin: 12px auto 0; width: min(1712px, calc(100% - 24px));
+  height: 52px; padding: 0 10px 0 16px; border-radius: 999px;
+  box-shadow: var(--rim), 0 10px 30px -12px rgba(38, 40, 100, .3);
+}
+.brand { font-size: 15px; font-weight: 600; letter-spacing: -.02em; justify-content: flex-start; }
+/* App icon: the four team stripes in a squircle, with a glossy top. */
 .mark {
-  width: 21px; height: 20px; border: 2px solid; border-radius: 3px;
+  width: 28px; height: 28px; border-radius: 8px; flex: none; position: relative; overflow: hidden;
   background: linear-gradient(#77c779 25%, #ffca5f 25% 50%, #f47868 50% 75%, #9994fa 75%);
+  box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .12), 0 4px 10px -4px rgba(40, 40, 100, .5);
 }
-.muted, p, code { color: var(--muted); }
-header .muted, .size, code { font: 12px/1.5 ui-monospace, monospace; }
+.mark::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255, 255, 255, .45), rgba(255, 255, 255, 0) 55%); }
+.muted, p, code { color: var(--label2); }
+header .muted, .size, code { font-size: 12px; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
 .workspace {
-  display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 24px; align-items: start;
-  max-width: 1712px; margin: auto; padding: clamp(24px, 4vw, 64px);
+  display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start;
+  max-width: 1712px; margin: auto; padding: clamp(20px, 3vw, 44px);
 }
-.browser, aside { border: 2px solid; background: var(--paper); border-radius: 5px; overflow: hidden; box-shadow: 4px 4px var(--ink); }
-.bar { background: #eeeeec; border-bottom: 2px solid; height: 37px; padding: 0 10px; font: bold 13px/1.4 ui-monospace, monospace; }
-.title { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
-.title::before, .title::after {
-  content: ""; flex: 1; height: 16px;
-  background: repeating-linear-gradient(#53535c 0 1px, white 1px 2px, transparent 2px 3px);
+/* Windows: glass frame, content inset by 8px. */
+.browser, aside { border-radius: var(--r-window); overflow: hidden; box-shadow: var(--shadow-window), var(--rim); }
+.browser::before, aside::before { background: rgba(255, 255, 255, .34); -webkit-backdrop-filter: blur(44px) saturate(180%); backdrop-filter: blur(44px) saturate(180%); }
+.bar { height: 46px; padding: 0 14px; font-size: 13px; font-weight: 600; background: transparent; }
+.title { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
+/* Traffic lights in place of the old striped title bar. */
+.title::before {
+  content: ""; flex: none; width: 52px; height: 12px;
+  background:
+    radial-gradient(circle at 6px 6px, #ff5f57 5.5px, transparent 6px),
+    radial-gradient(circle at 26px 6px, #febc2e 5.5px, transparent 6px),
+    radial-gradient(circle at 46px 6px, #28c840 5.5px, transparent 6px);
 }
 .host { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.stage { width: 100%; background: white; display: grid; place-items: center; min-height: 350px; padding: 28px 16px; }
+.stage {
+  background: #fff; display: grid; place-items: center; min-height: 350px; padding: 28px 16px;
+  margin: 0 8px 8px; border-radius: var(--r-pane); box-shadow: 0 0 0 .5px rgba(60, 60, 67, .1);
+}
+.viewer { margin: 0 8px 8px; border-radius: var(--r-pane); overflow: hidden; background: #fff; box-shadow: 0 0 0 .5px rgba(60, 60, 67, .1); }
 .welcome { max-width: 365px; text-align: center; }
-h1 { font-size: clamp(24px, 2.1vw, 32px); margin: 14px 0 8px; letter-spacing: -.045em; line-height: 1.15; }
+h1 { font-size: clamp(24px, 2.1vw, 32px); margin: 14px 0 8px; letter-spacing: -.035em; line-height: 1.12; }
 p, ol { margin: 0; }
 .welcome p { margin: 0 auto 24px; max-width: 330px; }
-button, select { font: inherit; cursor: pointer; border-radius: 4px; border: 1px solid; background: white; color: inherit; }
-button { padding: 10px 20px; background: var(--accent); font-weight: 650; border-width: 2px; box-shadow: 2px 2px var(--ink), inset 1px 1px white; }
-button span { margin-left: 16px; }
-button:enabled:hover { background: #dcdafe; }
-button:enabled:active { transform: translate(2px, 2px); box-shadow: none; }
-button:disabled, select:disabled { opacity: .65; cursor: default; }
-a, .link { color: inherit; font-weight: 600; white-space: nowrap; text-underline-offset: 3px; }
-.link { padding: 0; background: transparent; text-decoration: underline; box-shadow: none; border: none; }
+
+/* Controls: capsules. The default button is the primary (blue); .ghost is the quiet one. */
+button, select { font: inherit; cursor: pointer; color: inherit; }
+button {
+  border: 0; border-radius: 999px; padding: 9px 18px; font-weight: 600; color: #fff; background: var(--primary);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 6px 16px -8px rgba(10, 122, 255, .75);
+  transition: filter .15s, transform .1s;
+}
+button span { margin-left: 12px; }
+button:enabled:hover { filter: brightness(1.06); }
+button:enabled:active { transform: scale(.97); }
+button:disabled, select:disabled { opacity: .5; cursor: default; }
+select {
+  width: 100%; padding: 9px 12px; border: 0; border-radius: 12px; background: var(--fill2);
+  box-shadow: inset 0 0 0 .5px rgba(60, 60, 67, .14);
+}
+a, .link { color: var(--blue); font-weight: 600; white-space: nowrap; text-decoration: none; }
+a:hover, .link:enabled:hover { text-decoration: underline; text-underline-offset: 3px; }
+.link { padding: 0; background: transparent; box-shadow: none; border: none; }
+.link:enabled:hover { filter: none; }
+
 aside { font-size: 14px; overflow-wrap: anywhere; }
-aside section, .stack { display: grid; gap: 12px; grid-template-columns: minmax(0,1fr); }
-aside section { padding: 20px; }
-aside section + section { border-top: 1px solid #adadb4; }
-h2, label { font-size: 16px; font-weight: 650; letter-spacing: -.3px; margin: 0; }
-select { padding: 10px 6px; width: 100%; box-shadow: 1px 1px var(--ink); }
-.connected { color: #00675a; }
-.approval { background: #fff4c8; }
+aside section, .stack { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+aside section { padding: 16px 18px; margin: 0 8px 8px; border-radius: var(--r-pane); background: var(--content); box-shadow: 0 0 0 .5px rgba(60, 60, 67, .06); }
+aside section + section { border-top: 0; }
+h2, label { font-size: 15px; font-weight: 600; letter-spacing: -.015em; margin: 0; }
+.connected { color: var(--green-text); }
+.approval { background: #fff; box-shadow: 0 0 0 .5px rgba(60, 60, 67, .1), 0 0 0 4px rgba(255, 149, 0, .14), 0 16px 36px -18px rgba(38, 40, 100, .45); }
 .approval button { flex: 1; }
-.ghost { background: white; }
-[role=alert] { color: #a32411; }
+.ghost { background: var(--fill); color: var(--label); box-shadow: none; }
+[role=alert] { color: var(--red-text); }
 ol { padding-left: 20px; }
 li { margin-bottom: 6px; }
 @media (max-width: 960px) {
   .workspace { grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 20px 14px; }
-  aside section { padding: 18px; }
+  aside section { padding: 16px; }
 }
 @media (max-width: 480px) {
-  header .muted, .browser .title::before, .browser .title::after { display: none; }
+  header .muted { display: none; }
   .bar { font-size: 12px; }
 }
+@media (prefers-reduced-motion: reduce) { button { transition: none; } }
