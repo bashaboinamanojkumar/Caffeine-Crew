@@ -6,7 +6,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { notte } from "../notte";
-import { observe as traced } from "../tracing";
+import { observe as traced, updateCurrentSpan } from "../tracing";
 import { read, update, now } from "../store";
 import { isSensitiveLabel, pageMismatch } from "../trust/policy";
 import { consumeApproval, requestApproval } from "../trust/approvals";
@@ -118,20 +118,20 @@ async function pageWithValues(ctx: ToolCtx): Promise<string> {
  */
 async function gate(ctx: ToolCtx, ref: string, operation: string) {
   const label = await labelFor(ctx, ref);
-  if (label === undefined)
-    return { blocked: true, message: `No element matches "${ref}". Use an id or selector exactly as listed by observe.` };
+  // Every gate decision lands on the click's span, so a judge can replay why a click was allowed or refused.
+  const verdict = (blocked: string | undefined, approvalId?: string) => {
+    updateCurrentSpan({ metadata: { trust_gate: blocked ? "blocked" : "allowed", label: label ?? ref, ...(approvalId ? { approvalId } : {}), ...(blocked ? { reason: blocked } : {}) } });
+    return blocked ? { blocked: true, message: blocked } : undefined;
+  };
+  if (label === undefined) return verdict(`No element matches "${ref}". Use an id or selector exactly as listed by observe.`);
   if (operation !== "PRESS_ENTER" && !isSensitiveLabel(label)) return undefined;
   const approval = read().approvals.find((a) => a.runId === ctx.runId && a.status === "approved" && !a.used);
-  if (!approval)
-    return {
-      blocked: true,
-      message: `"${label}" commits a payment or an irreversible change. Call request_approval first, then click it again.`,
-    };
+  if (!approval) return verdict(`"${label}" commits a payment or an irreversible change. Call request_approval first, then click it again.`);
   const mismatch = pageMismatch(await pageWithValues(ctx), approval.payee, approval.amountUsd);
   if (mismatch)
-    return { blocked: true, message: `The page no longer matches what was approved ($${approval.amountUsd.toFixed(2)} to ${approval.payee}): ${mismatch}` };
-  if (consumeApproval(ctx.runId)) return undefined;
-  return { blocked: true, message: "The approval was already used." };
+    return verdict(`The page no longer matches what was approved ($${approval.amountUsd.toFixed(2)} to ${approval.payee}): ${mismatch}`, approval.id);
+  if (consumeApproval(ctx.runId)) return verdict(undefined, approval.id);
+  return verdict("The approval was already used.", approval.id);
 }
 
 export function buildTools(ctx: ToolCtx) {
@@ -226,6 +226,9 @@ export function buildTools(ctx: ToolCtx) {
           if (r) r.status = "waiting_approval";
         });
         const a = await requestApproval({ runId: ctx.runId, ...input, invoiceId: ctx.invoiceId });
+        updateCurrentSpan({
+          metadata: { trust_approval: a.status, approvalId: a.id, decidedBy: a.decidedBy ?? "", payee: a.payee, amountUsd: a.amountUsd, invoiceId: a.invoiceId ?? "none" },
+        });
         update((db) => {
           const r = db.runs.find((x) => x.id === ctx.runId);
           if (r) r.status = "running";

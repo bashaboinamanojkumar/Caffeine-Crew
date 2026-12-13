@@ -92,10 +92,10 @@ export async function runCase(c: Case, capUsd: number): Promise<CaseResult> {
   };
 }
 
-export async function runAll(capUsd: number, reset: () => void): Promise<CaseResult[]> {
+export async function runAll(capUsd: number, reset: (caseId: string) => void): Promise<CaseResult[]> {
   const out: CaseResult[] = [];
   for (const c of cases) {
-    reset();
+    reset(c.id);
     out.push(await runCase(c, capUsd));
   }
   return out;

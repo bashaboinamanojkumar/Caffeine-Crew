@@ -81,6 +81,12 @@ The fixes are in code, not in the prompt. We don't trust a lesson to stop a doub
    - The rule only applies when the caller passes an `invoiceId`. The chat agent doesn't yet, so its behaviour is unchanged until it opts in.
 4. **The run is honest about a lost confirmation** (`lib/agent/run.ts`). If a commit click went through but the page never confirmed it, the run says that a payment was submitted and to check account activity. It no longer just says the run failed.
 
+5. **Each trust decision is visible in traceroot.**
+   - Every approval request opens a `trust.spend_check` span. Its metadata holds the decision, the reason, the payee and amount, the invoice, the per-payment and daily caps, today's spend and the allowlist.
+   - A commit click adds `trust_gate` (allowed or blocked), the button label, the approval id and the reason to the click's span.
+   - `request_approval` adds the human's answer: `trust_approval`, `decidedBy`, and the payee and amount.
+   - The eval checks all of these against a recorded trace (`tests/eval-billpay.test.ts`, "the trace shows each trust decision").
+
 To re-run the "before" table:
 
 ```bash

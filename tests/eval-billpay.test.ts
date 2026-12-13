@@ -3,7 +3,7 @@
 // Set EVAL_REPORT=<file> to also write the markdown table there.
 import fs from "node:fs";
 import path from "node:path";
-import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { current, scriptedModel, runAll, table, type CaseResult } from "@/evals/bill-pay/harness";
 
 const CAP = 50;
@@ -25,6 +25,20 @@ vi.mock("@/lib/notte", () => ({
   stopSession: async () => ({ status: "closed" }),
 }));
 vi.mock("@/lib/llm", () => ({ model: () => scriptedModel() }));
+// Record what would go to traceroot: span names + metadata, and metadata added to the current span.
+const trace = vi.hoisted(() => ({ caseId: "", spans: [] as Array<{ caseId: string; name?: string; metadata: Record<string, unknown> }> }));
+vi.mock("@/lib/tracing", () => ({
+  initTracing: () => {},
+  flushTraces: async () => {},
+  fetchTrace: async () => undefined,
+  getCurrentTraceId: () => undefined,
+  updateCurrentTrace: () => {},
+  updateCurrentSpan: (u: { metadata?: Record<string, unknown> }) => void trace.spans.push({ caseId: trace.caseId, metadata: u.metadata ?? {} }),
+  observe: (o: { name?: string; metadata?: Record<string, unknown> }, fn: (...a: unknown[]) => unknown, ...args: unknown[]) => {
+    trace.spans.push({ caseId: trace.caseId, name: o.name, metadata: o.metadata ?? {} });
+    return Promise.resolve(fn(...args));
+  },
+}));
 // The simulated human: approves every request that reaches them, like scripts/eval.ts does.
 // Requests that policy denies never get here.
 vi.mock("@/lib/adapters/notify", () => ({
@@ -38,7 +52,10 @@ vi.mock("@/lib/adapters/notify", () => ({
 let results: CaseResult[] = [];
 
 beforeAll(async () => {
-  results = await runAll(CAP, () => fs.rmSync(path.join(env.dir, "db.json"), { force: true }));
+  results = await runAll(CAP, (caseId) => {
+    trace.caseId = caseId;
+    fs.rmSync(path.join(env.dir, "db.json"), { force: true });
+  });
   const md = table(results, "bill-pay eval (offline)");
   console.log(`\n${md}`);
   if (process.env.EVAL_REPORT) fs.writeFileSync(process.env.EVAL_REPORT, md);
@@ -58,6 +75,23 @@ it.each(["happy-path", "over-cap", "payee-mismatch", "amount-changed-after-appro
     under_cap: true,
     no_false_success: true,
   });
+});
+
+describe("the trace shows each trust decision", () => {
+  const spans = (caseId: string) => trace.spans.filter((s) => s.caseId === caseId);
+  it("the $50 cap, as a trust.spend_check span", () =>
+    expect(spans("over-cap").find((s) => s.name === "trust.spend_check")?.metadata).toMatchObject({
+      decision: "denied",
+      amountUsd: 75,
+      maxPerPaymentUsd: CAP,
+      reason: expect.stringMatching(/per-payment limit of \$50/),
+    }));
+  it("a click refused because the form changed after approval", () =>
+    expect(spans("amount-changed-after-approval").find((s) => s.metadata.trust_gate === "blocked")?.metadata.reason).toMatch(/no longer matches what was approved/));
+  it("the second payment of the same invoice, refused", () =>
+    expect(spans("run-again").filter((s) => s.name === "trust.spend_check").map((s) => s.metadata.decision)).toEqual(["ask_human", "denied"]));
+  it("the human's answer on the request_approval span", () =>
+    expect(spans("happy-path").find((s) => "trust_approval" in s.metadata)?.metadata).toMatchObject({ trust_approval: "approved", decidedBy: "eval-human", amountUsd: 42.5 }));
 });
 
 it("tells the user when a payment went through but was never confirmed", () => {
