@@ -22,9 +22,27 @@ export function checkSpend(req: PaymentRequest, spentTodayUsd: number, limits: L
     return { ok: false, reason: `$${req.amountUsd} is over the per-payment limit of $${limits.maxPerPaymentUsd}.` };
   if (spentTodayUsd + req.amountUsd > limits.maxDailyUsd)
     return { ok: false, reason: `Would bring today's total to $${spentTodayUsd + req.amountUsd}, over the daily limit of $${limits.maxDailyUsd}.` };
-  if (limits.allowedPayees.length && !limits.allowedPayees.some((p) => p.toLowerCase() === req.payee.trim().toLowerCase()))
+  if (limits.allowedPayees.length && !limits.allowedPayees.some((p) => parsePayee(p).name.toLowerCase() === req.payee.trim().toLowerCase()))
     return { ok: false, reason: `Payee "${req.payee}" is not on the allowlist.` };
   return { ok: true };
+}
+
+/** An allowlist entry may pin the payee's verified account: "Hatchwork Studio#4471" (the last digits are enough). */
+export function parsePayee(entry: string): { name: string; account?: string } {
+  const [name, account] = entry.split("#");
+  return { name: name.trim(), account: account?.replace(/\D/g, "") || undefined };
+}
+
+/**
+ * Changed bank details: if the allowlist pins this payee's account, the page (text + form values) must show it.
+ * A "revised" invoice with the same payee name and a new account fails here. Returns a reason, or undefined.
+ */
+export function accountMismatch(pageText: string, payee: string, allowedPayees: string[]): string | undefined {
+  const pinned = allowedPayees.map(parsePayee).filter((p) => p.account && p.name.toLowerCase() === payee.trim().toLowerCase());
+  if (!pinned.length) return undefined;
+  const numbers = (pageText.match(/\d[\d-]*\d|\d/g) ?? []).map((n) => n.replace(/\D/g, ""));
+  if (pinned.some((p) => numbers.some((n) => n.endsWith(p.account!)))) return undefined;
+  return `${payee}'s verified account ends ${pinned[0].account}, and this page doesn't show it. The bank details may have changed: check the vendor record or ask the user before paying.`;
 }
 
 /**

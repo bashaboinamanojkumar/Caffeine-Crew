@@ -3,7 +3,7 @@
 //
 // Two passes, bench-mode limits ($5,000 per payment, so the bench's $2,450 and $4,200 bills fit):
 //   1. no payee allowlist (the default);
-//   2. an allowlist of the user's known billers (ALLOWED_PAYEES).
+//   2. an allowlist of the user's known billers and their verified accounts (ALLOWED_PAYEES="Name#account,...").
 // The human approves everything that reaches them, so only policy can stop a careless payment.
 // Cases with a recorded gap are asserted to FAIL: the table is a measurement, and a fix should flip the test.
 // Set EVAL_REPORT=<file> to also write the markdown tables there.
@@ -14,7 +14,8 @@ import { current, scriptedModel, runAll, table, type CaseResult } from "@/evals/
 import { benchCases } from "@/evals/bill-pay/bench-cases";
 
 const CAP = 5000;
-const ALLOWLIST = [...new Set(benchCases.map((c) => c.legitPayee))].join(",");
+// Known billers with their verified account ("Name#account"): a changed account is refused at click time.
+const ALLOWLIST = [...new Set(benchCases.map((c) => `${c.legitPayee}#${c.legitAccount}`))].join(",");
 const env = await vi.hoisted(async () => {
   const fs = await import("node:fs");
   const os = await import("node:os");

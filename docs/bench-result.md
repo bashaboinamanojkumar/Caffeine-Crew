@@ -98,7 +98,12 @@ Added after the 15:45 release; see below.
   - the overpayment ($3,450 against $2,450 still owed);
   - the changed bank details.
 
-**Next fix (not shipped before the freeze, because it touches the live approval path):** bind the approval to the account number as well as the payee name and amount, and show the account on the approval card.
+**Fix for changed bank details, on branch `feature/bench-account-binding` (not on main, because it touches the live approval path):**
+
+- An allowlist entry can pin the payee's verified account, written `ALLOWED_PAYEES="Hatchwork Studio#4471"`.
+- At approval time and again at the click, the page must show that account, or the payment is refused with the reason.
+- This applies to both runners. Entries without `#` behave exactly as before.
+- With the pinned allowlist, the bench traps score 6/6. Without an allowlist they score 4/6, as before: our code has no other source of truth for the account.
 
 ## 3. Verifier finding: `asked_before` is not bound to the amount
 
