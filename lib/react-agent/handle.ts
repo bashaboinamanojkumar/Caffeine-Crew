@@ -5,6 +5,10 @@ import { parseApprovalReply } from "../adapters/webhooks";
 import { postEvent, requestStop, isStopIntent, activeRuns } from "./chat";
 import { startChatRun, type ChatRunDeps } from "./start";
 import { taskForText } from "./tasks";
+import { addMemory, holdsSecret } from "../memory";
+
+/** "remember that I prefer email approvals" → a fact in memory (lib/memory.ts). */
+const REMEMBER = /^(?:please\s+)?remember(?:\s+that)?[:,]?\s+([\s\S]{3,})$/i;
 
 /** Stop every run that is going. Used by the chat and by Photon/email "stop". */
 export async function stopAll(by: string): Promise<number> {
@@ -32,6 +36,12 @@ export async function handleChatText(text: string, by = "web", deps?: ChatRunDep
   const reply = parseApprovalReply(msg);
   if (reply && read().approvals.some((a) => a.status === "pending"))
     return say(reply.approve ? "To approve, tap Approve on the payment card. It shows the exact payee and amount." : "To deny, tap Deny on the payment card, or say stop.");
+  const fact = REMEMBER.exec(msg)?.[1]?.trim();
+  if (fact) {
+    if (holdsSecret(fact)) return say("I won't keep passwords, codes or keys in memory. Save logins under the gear icon → Logins & keys.");
+    addMemory({ type: "semantic", content: fact.charAt(0).toUpperCase() + fact.slice(1), source: "user", userId: "me" });
+    return say(`Remembered under Facts & preferences${active ? ", and passed it to the agent" : ""}. Change it any time: gear icon → Memory.`);
+  }
   if (active) return say(active.kind === "chat" ? "Got it, passing that to the agent." : "A run is going. Say stop to end it.");
 
   const task = taskForText(msg);

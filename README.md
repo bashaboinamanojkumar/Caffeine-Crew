@@ -79,7 +79,7 @@ One run, step by step:
    - applies hard limits (per payment, per day, payee allowlist). Over-limit requests are denied without asking anyone,
    - then waits for you on the web app, Photon, email or the terminal.
 5. **Verify.** The run only counts as a success if Notte's `check` agrees the final page confirms it, not just because the model says so.
-6. **Learn.** The model reads the run's trace (from traceroot if configured, else the local step log) and writes up to 3 short lessons. The next run gets them in its prompt.
+6. **Learn.** The run is saved to [memory](#memory-gear-icon--memory) as an episode. The model also reads the run's trace (from traceroot if configured, else the local step log) and writes up to 3 short how-to lessons. The next run gets the strongest memories in its prompt.
 7. The session is always stopped in a `finally`.
 
 ## Project layout
@@ -91,7 +91,8 @@ lib/notte.ts            profiles, login + agent sessions, embed URL      <- star
 lib/agent/chores.ts     the chores (add yours)
 lib/agent/tools.ts      the agent's tools + trust gate
 lib/agent/run.ts        one run: session -> LLM loop -> verify -> stop -> learn
-lib/agent/learn.ts      read the trace, write lessons
+lib/agent/learn.ts      recall memories at run start; read the trace, write memories after
+lib/memory.ts           agent memory: 3 types, decay, archive, pin, redaction
 lib/trust/              spend limits, approvals
 lib/adapters/           photon.ts, primitive.ts, notify.ts, webhook signatures
 lib/tracing.ts          traceroot
@@ -212,6 +213,25 @@ The gear icon, top right on `/` and `/chat`, opens **Logins & keys**. It keeps e
   - The fill tool swaps a placeholder for the real value at the last moment. The value is masked in the step log, the chat and traceroot.
   - This is the same placeholder path the chat agent uses for passwords you type, and it lets either runner sign in again after the session expires.
 - **Secret proxy.** Notte's browser-side [secret proxy](https://docs.notte.cc/docs/integrations/secret-proxy) keeps values out of the browser too, but it needs an Evervault or VGS account, or your own proxy. It isn't wired in. Today the real value exists only in this process's memory, for one run.
+
+## Memory (gear icon → Memory)
+
+The agent keeps one memory store ([`lib/memory.ts`](lib/memory.ts), in db.json). Each item has a type:
+
+| Type | What it holds | Example | Half-life |
+| --- | --- | --- | --- |
+| episodic | what happened in a past run | "Dec 13, Pay the electric bill: done after 14 steps. Paid Bay Power & Light $42.50. A one-time code was needed." | 7 days |
+| semantic | stable facts and preferences | "My electric bill payee is Bay Power & Light. I prefer email approvals." | 30 days |
+| procedural | how-to lessons | "On Bay Bank, Bill Pay is under Transfers; wait for the confirmation number." | 90 days |
+
+- **Decay.** Relevance = importance × 2^(−age / half-life), with age counted from the last use or edit.
+  - Using an item resets its clock and moves its importance 20% closer to 1.
+  - Below 0.1 an item is archived: the agent no longer sees it, and you can restore it. Nothing is deleted unless you delete it.
+  - Pinned items never decay.
+- **The agent uses it.** At run start, the top items of each type for that chore (3 past runs, 5 facts, 8 how-tos) go into the prompt, ranked by relevance and by how many of the task's words they share. Each one recalled counts as a use. At run end, the run is saved as an episode, built from the run record and its approvals with no model call, so the replay brain writes one too. With a real model, the trace lessons are saved as how-to items, plus up to 2 facts about you that the run showed. Typing "remember that I prefer email approvals" in the chat saves a fact too. Duplicates reinforce the existing item instead of adding a new one. The old lessons list migrates in once.
+- **You control it.** The gear icon's **Memory** tab filters by type and lets you add, edit, pin, archive, restore and delete. Each item shows a decay bar and when it was last used. API: `/api/memory` (GET, POST, PATCH `?id=`, DELETE `?id=`), behind `APP_TOKEN`.
+- **No secrets.** Every write goes through the run's secret redaction plus a shape check for passwords, one-time codes, keys, tokens, 2FA seeds and card numbers. You can't save a memory that looks like one; save logins under Logins & keys.
+- **Traces.** `memory.recall` and `memory.write` spans list memory ids and types, never the text.
 
 ## Known limitations
 

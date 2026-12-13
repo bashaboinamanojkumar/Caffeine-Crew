@@ -304,6 +304,23 @@ describe("learn from a run", () => {
     expect(lines.some((l) => l.startsWith("Past run: ") && l.includes("Bay Power & Light $42.50"))).toBe(true);
   });
 
+  it("the model's facts become semantic memories for every chore", async () => {
+    await learnFromRun(run({ id: "run_facts" }), { lessons: async () => ({ lessons: [], facts: ["Pays bills from checking", "Card 4111 1111 1111 1111 on file"] }) });
+    const facts = read().memories!.filter((m) => m.type === "semantic");
+    expect(facts.map((m) => m.content)).toEqual(["Pays bills from checking", `Card ${MASK} on file`]);
+    expect(facts.every((m) => m.scope === undefined && m.source === "run_facts")).toBe(true);
+  });
+
+  it("'remember that …' in the chat saves a fact; a secret is refused", async () => {
+    const { handleChatText } = await import("@/lib/react-agent/handle");
+    const ok = await handleChatText("Remember that I prefer email approvals");
+    expect(ok.reply).toMatch(/Remembered/);
+    expect(read().memories!.map((m) => [m.type, m.content, m.source])).toEqual([["semantic", "I prefer email approvals", "user"]]);
+    const no = await handleChatText("remember my bank password is hunter22");
+    expect(no.reply).toMatch(/won't keep passwords/);
+    expect(JSON.stringify(read().memories)).not.toContain("hunter22");
+  });
+
   it("without a model, still writes the episode", async () => {
     const lessons = vi.fn(async () => ["x"]);
     await learnFromRun(run({ id: "run_replay" }), { llm: false, lessons });
