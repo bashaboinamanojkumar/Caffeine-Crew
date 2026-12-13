@@ -5,6 +5,7 @@
 #   slack.sh channel                  id of the watched channel (the bot joins it if needed)
 #   slack.sh thread <thread_ts>       print a thread as "[ts] name: text" lines
 #   slack.sh post <thread_ts> <text>  reply in a thread ("-" reads the text from stdin)
+#   slack.sh say <text>               top-level post in the channel ("-" reads stdin); starts no agent
 #   slack.sh watch                    wait for new threads or replies, print them as JSON lines, exit
 #   slack.sh track <thread_ts>        watch a thread's replies
 #   slack.sh untrack <thread_ts>      stop watching a thread
@@ -191,17 +192,25 @@ watch() {
   done
 }
 
-cmd=${1:-}
-[ $# -gt 0 ] && shift
-case $cmd in
-  whoami) api auth.test | jq '{team, url, user, user_id, bot_id}' ;;
-  channel) channel_id ;;
-  thread) [ $# -ge 1 ] || die "usage: thread <thread_ts>"; thread "$1" ;;
-  post) [ $# -ge 2 ] || die "usage: post <thread_ts> <text|->"; post "$1" "$2" ;;
-  watch) watch ;;
-  track) [ $# -ge 1 ] || die "usage: track <thread_ts>"; [ -s "$STATE" ] || init_state
-    save_state "$(jq --arg t "$1" '.threads[$t] //= $t' "$STATE")" ;;
-  untrack) [ $# -ge 1 ] || die "usage: untrack <thread_ts>"
-    save_state "$(jq --arg t "$1" 'del(.threads[$t])' "$STATE")" ;;
-  *) sed -n '2,13p' "$0"; exit 1 ;;
-esac
+# Dispatch lives in a function called on one line with exit, so bash has parsed it all
+# before running: editing this file while `watch` runs can't break the running copy.
+main() {
+  local cmd=${1:-}
+  [ $# -gt 0 ] && shift
+  case $cmd in
+    whoami) api auth.test | jq '{team, url, user, user_id, bot_id}' ;;
+    channel) channel_id ;;
+    thread) [ $# -ge 1 ] || die "usage: thread <thread_ts>"; thread "$1" ;;
+    post) [ $# -ge 2 ] || die "usage: post <thread_ts> <text|->"; post "$1" "$2" ;;
+    say) [ $# -ge 1 ] || die "usage: say <text|->"; t=$1; [ "$t" = "-" ] && t=$(cat)
+      api chat.postMessage channel="$(channel_id)" text="$t" unfurl_links=false unfurl_media=false | jq -r .ts ;;
+    watch) watch ;;
+    track) [ $# -ge 1 ] || die "usage: track <thread_ts>"; [ -s "$STATE" ] || init_state
+      save_state "$(jq --arg t "$1" '.threads[$t] //= $t' "$STATE")" ;;
+    untrack) [ $# -ge 1 ] || die "usage: untrack <thread_ts>"
+      save_state "$(jq --arg t "$1" 'del(.threads[$t])' "$STATE")" ;;
+    *) sed -n '2,14p' "$0"; exit 1 ;;
+  esac
+}
+
+main "$@"; exit $?
