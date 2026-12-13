@@ -10,10 +10,10 @@ export function Roi() {
   const t = totals(r);
   const day = new Date(r.generatedAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
   const tiles: Array<[string, string]> = [
-    [min(t.minutesSaved), "of your time saved per run"],
+    [min(t.minutesSaved), "of your time saved on these errands"],
     [String(t.clicksSaved), "clicks and fields you skip"],
     [usd(t.valueUsd), "of card offers unlocked"],
-    [`${t.billsOnTime}/${t.bills}`, "bills paid on time"],
+    [`${t.billsOnTime}/${t.bills}`, "bills paid in the run, no duplicates"],
   ];
   return (
     <section className="roi" aria-labelledby="roi-title">
@@ -36,7 +36,7 @@ export function Roi() {
                 <tr key={e.id}>
                   <td><strong>{e.title}</strong><br /><span className="muted">{e.gym}</span></td>
                   <td>{e.humanClicks} clicks · {min(e.humanMinutes)}</td>
-                  <td>{e.yourTouches} touches · {min(e.yourMinutes)}<br /><span className="muted">{e.agentSteps} agent steps</span></td>
+                  <td>{e.yourTouches} {e.yourTouches === 1 ? "touch" : "touches"} · {min(e.yourMinutes)}<br /><span className="muted">{e.agentSteps} agent steps</span></td>
                   <td>{e.valueUsd ? usd(e.valueUsd) : e.onTime ? "Paid on time" : "–"}</td>
                   <td><span className={e.pass ? "connected" : "fail"}>{e.pass ? "✓ Pass" : "✗ Fail"}</span><br /><span className="muted">{e.detail}</span></td>
                 </tr>
