@@ -8,7 +8,8 @@ import { z } from "zod";
 import { notte } from "../notte";
 import { observe as traced, updateCurrentSpan } from "../tracing";
 import { read, update, now } from "../store";
-import { isSensitiveLabel, pageMismatch } from "../trust/policy";
+import { accountMismatch, isSensitiveLabel, pageMismatch } from "../trust/policy";
+import { config } from "../config";
 import { consumeApproval, requestApproval } from "../trust/approvals";
 import { latestInboundEmails } from "../adapters/primitive";
 import { redact, resolveSecrets } from "../react-agent/secrets";
@@ -128,7 +129,8 @@ async function gate(ctx: ToolCtx, ref: string, operation: string) {
   if (operation !== "PRESS_ENTER" && !isSensitiveLabel(label)) return undefined;
   const approval = read().approvals.find((a) => a.runId === ctx.runId && a.status === "approved" && !a.used);
   if (!approval) return verdict(`"${label}" commits a payment or an irreversible change. Call request_approval first, then click it again.`);
-  const mismatch = pageMismatch(await pageWithValues(ctx), approval.payee, approval.amountUsd);
+  const page = await pageWithValues(ctx);
+  const mismatch = pageMismatch(page, approval.payee, approval.amountUsd) ?? accountMismatch(page, approval.payee, config.trust.allowedPayees);
   if (mismatch)
     return verdict(`The page no longer matches what was approved ($${approval.amountUsd.toFixed(2)} to ${approval.payee}): ${mismatch}`, approval.id);
   if (consumeApproval(ctx.runId)) return verdict(undefined, approval.id);
@@ -220,7 +222,8 @@ export function buildTools(ctx: ToolCtx) {
       }),
       execute: step(ctx, "request_approval", async (input: { action: string; payee: string; amountUsd: number; reason: string }) => {
         // Cross-check the claim against what is actually on the page (text + form values) before bothering the human.
-        const mismatch = pageMismatch(await pageWithValues(ctx), input.payee, input.amountUsd);
+        const page = await pageWithValues(ctx);
+        const mismatch = pageMismatch(page, input.payee, input.amountUsd) ?? accountMismatch(page, input.payee, config.trust.allowedPayees);
         if (mismatch) return { approved: false, status: "denied", reason: `${mismatch} Fix the form first.` };
         update((db) => {
           const r = db.runs.find((x) => x.id === ctx.runId);
