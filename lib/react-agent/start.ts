@@ -2,7 +2,7 @@
 // verify, close the browser and forget the secrets. Returns at once; the chat polls the run's events.
 import { read, update, id, now, type Run } from "../store";
 import { ensureProfile, startAgentSession, notte } from "../notte";
-import { initTracing, observe, getCurrentTraceId, flushTraces } from "../tracing";
+import { initTracing, observe, getCurrentTraceId, flushTraces, tracingActive } from "../tracing";
 import { lessonsFor, learnFromRun } from "../agent/learn";
 import { notify } from "../adapters/notify";
 import { getChore } from "../agent/chores";
@@ -88,7 +88,8 @@ async function execute(run: Run, taskId: ChatTaskId, target: Target, deps: ChatR
   let browser: Browser | undefined;
   try {
     await observe({ name: `chat.${taskId}`, type: "agent", userId: run.userId, sessionId: run.id }, async () => {
-      patch({ traceId: getCurrentTraceId() });
+      // Only a real, exporting trace gets a link in the chat.
+      if (tracingActive()) patch({ traceId: getCurrentTraceId() });
       // A local Chrome has no Notte profile.
       const local = !deps.openBrowser && process.env.CHAT_BROWSER === "local";
       const profileId = await (deps.profileId ?? (local ? async () => "local" : () => ensureProfile(run.userId)))();

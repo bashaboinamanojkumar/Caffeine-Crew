@@ -21,6 +21,29 @@ export function initTracing() {
 
 export { updateCurrentSpan, updateCurrentTrace, getCurrentTraceId };
 
+/** True when spans really export: a key is set and traceroot's tracer provider is the one registered. */
+export const tracingActive = () => config.traceroot.enabled && TraceRoot.isTracingActive();
+
+const traceHost = () => process.env.TRACEROOT_HOST_URL ?? "https://app.traceroot.ai";
+let projectId = process.env.TRACEROOT_PROJECT_ID;
+
+/**
+ * The traceroot UI link for a trace: https://app.traceroot.ai/projects/<project>/traces?traceId=<id>.
+ * Without TRACEROOT_PROJECT_ID it asks traceroot for the trace once (the API returns its trace_url),
+ * waiting up to waitMs for a just-flushed trace to be ingested. Undefined if it isn't there.
+ */
+export async function traceUrl(traceId: string, waitMs = 0): Promise<string | undefined> {
+  if (projectId) return `${traceHost()}/projects/${projectId}/traces?traceId=${traceId}`;
+  const deadline = Date.now() + waitMs;
+  for (;;) {
+    const t = (await fetchTrace(traceId).catch(() => undefined)) as { trace_url?: string; project_id?: string } | undefined;
+    if (t?.project_id) projectId = t.project_id;
+    if (t?.trace_url) return t.trace_url;
+    if (Date.now() >= deadline) return undefined;
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+}
+
 /** traceroot's observe() when tracing is on, a plain call when it's off. */
 export function observe<A extends unknown[], T>(opts: ObserveOptions, fn: (...args: A) => T | Promise<T>, ...args: A): Promise<T> {
   return config.traceroot.enabled ? trObserve(opts, fn, ...args) : Promise.resolve(fn(...args));

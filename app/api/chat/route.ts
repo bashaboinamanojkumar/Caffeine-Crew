@@ -29,7 +29,7 @@ export async function GET() {
     const events = chatEvents().slice(-120);
     const approvalIds = new Set(events.map((e) => e.approvalId).filter(Boolean));
     return Response.json({
-      run: run && { id: run.id, status: run.status, stopped: run.stopped, viewerUrl: run.viewerUrl, summary: run.summary, error: run.error, steps: run.steps.length, startedAt: run.startedAt, endedAt: run.endedAt },
+      run: run && { id: run.id, status: run.status, stopped: run.stopped, viewerUrl: run.viewerUrl, summary: run.summary, error: run.error, traceId: run.traceId, steps: run.steps.length, startedAt: run.startedAt, endedAt: run.endedAt },
       events,
       approvals: db.approvals.filter((a) => approvalIds.has(a.id)).map(({ id, payee, amountUsd, reason, status, decidedBy }) => ({ id, payee, amountUsd, reason, status, decidedBy })),
       limits: { maxPerPaymentUsd: config.trust.maxPerPaymentUsd, maxDailyUsd: config.trust.maxDailyUsd },

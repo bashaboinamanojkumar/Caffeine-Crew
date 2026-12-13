@@ -10,7 +10,7 @@ import s from "./chat.module.css";
 
 type Approval = { id: string; payee: string; amountUsd: number; reason: string; status: string; decidedBy?: string };
 type ChatState = {
-  run?: { id: string; status: string; stopped?: boolean; viewerUrl?: string; summary?: string; error?: string; steps: number };
+  run?: { id: string; status: string; stopped?: boolean; viewerUrl?: string; summary?: string; error?: string; traceId?: string; steps: number };
   events: ChatEvent[];
   approvals: Approval[];
   limits: { maxPerPaymentUsd: number; maxDailyUsd: number };
@@ -87,7 +87,10 @@ export default function ChatPage() {
         <section className={`browser ${s.browser}`} aria-label="Live browser">
           <div className="bar">
             <span className="title"><span className="host">{run ? `${run.status.replace("_", " ")} · ${run.steps} steps` : "No run yet"}</span></span>
-            {viewer && <a href={viewer} target="_blank" rel="noreferrer">Open full screen ↗</a>}
+            <span className="row">
+              {run?.traceId && <a href={`/api/chat/trace?runId=${run.id}`} target="_blank" rel="noreferrer" title={`traceroot trace ${run.traceId}`}>Trace ↗</a>}
+              {viewer && <a href={viewer} target="_blank" rel="noreferrer">Open full screen ↗</a>}
+            </span>
           </div>
           {viewer ? <Viewer src={viewer} ratio={state.aspectRatio} /> : (
             <div className="stage" style={{ aspectRatio: state.aspectRatio }}>

@@ -491,6 +491,8 @@ describe("traceroot", () => {
       initTracing: () => {},
       flushTraces: async () => {},
       getCurrentTraceId: () => "trace_test",
+      tracingActive: () => true,
+      traceUrl: async () => undefined,
       updateCurrentTrace: () => {},
       updateCurrentSpan: (a: unknown) => meta.push(a),
       observe: async (opts: { name?: string; type?: string; metadata?: unknown }, fn: (...a: unknown[]) => unknown, ...args: unknown[]) => {

@@ -197,6 +197,8 @@ DATA_DIR=.data/eval npx tsx scripts/eval-gym.ts   # traceroot eval over 6 gym sc
 
 `CHAT_TARGET=parabank`, or "… on parabank" in the chat, points the same agent at ParaBank instead.
 
+**Traces.** With `TRACEROOT_API_KEY` set, every chat run is one traceroot trace. It holds a `react.reason` span and a `tool.<name>` span per step, plus `human.*` spans for asks, hand-offs, approvals and stop, with passwords and codes masked. Open a run's trace from **Trace ↗** above the live view on `/chat`, which goes through `/api/chat/trace?runId=…` to `app.traceroot.ai/projects/<project>/traces?traceId=<id>`. The eval prints one trace link per case. Note that a local `evaluate()` turns tracing off for whatever runs inside it, so the eval runs its cases first and scores them afterwards. Set `TRACEROOT_PROJECT_ID` to build links without asking traceroot.
+
 ## Logins & keys (gear icon) and the Notte vault
 
 The gear icon, top right on `/` and `/chat`, opens **Logins & keys**. It keeps each saved login in the user's [Notte vault](https://docs.notte.cc/docs/logins/vaults), grouped by purpose: banks, bills & utilities, email, subscriptions, shopping & disputes, and other. A last section shows which messaging, approval and model keys the server has.

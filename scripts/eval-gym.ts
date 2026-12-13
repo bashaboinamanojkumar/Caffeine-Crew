@@ -6,8 +6,11 @@
 //   npx tsx scripts/eval-gym.ts --llm         # the real model: paid, ~20-30 calls per case; stops at BUDGET_USD (default 4.5)
 //   npx tsx scripts/eval-gym.ts --case=deny   # one case
 //
-// Runs with traceroot's evaluate({ local: true }): nothing is uploaded. The result is saved to
-// .data/evals/ so runs (rules vs model, before vs after a prompt change) can be compared.
+// Each case runs as its own traceroot trace (when TRACEROOT_API_KEY is set); the trace id is printed.
+// Then traceroot's evaluate({ local: true }) scores the outputs. It runs outside the cases on purpose:
+// a local evaluate() suppresses tracing for whatever runs inside it, so traces made there never export.
+// Scores aren't uploaded. The result is saved to DATA_DIR/evals/ to compare runs (rules vs model,
+// before vs after a prompt change).
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -22,7 +25,7 @@ import { createUser, readGym, billDebits } from "../lib/gym/bank";
 import { read, update, id, now } from "../lib/store";
 import { decide } from "../lib/trust/approvals";
 import { config } from "../lib/config";
-import { initTracing, flushTraces, observe, getCurrentTraceId } from "../lib/tracing";
+import { initTracing, flushTraces, observe, getCurrentTraceId, traceUrl, tracingActive } from "../lib/tracing";
 
 const base = (process.env.GYM_URL || "http://localhost:3190").replace(/\/$/, "");
 process.env.GYM_URL = base;
@@ -132,7 +135,7 @@ async function runCase(raw: unknown): Promise<Output> {
     return {
       usage,
       costUsd: Number(usd(usage).toFixed(4)),
-      traceId: /^0+$/.test(getCurrentTraceId() ?? "0") ? undefined : getCurrentTraceId(),
+      traceId: tracingActive() ? getCurrentTraceId() : undefined,
       outcome: r.outcome,
       success: r.finished?.success,
       summary: r.finished?.summary,
@@ -172,16 +175,36 @@ async function main() {
   }
   update((db) => Object.assign(db, { runs: [], approvals: [], chat: [] }));
   initTracing();
+  console.log(tracingActive() ? "traceroot: on, one trace per case" : "traceroot: off (no TRACEROOT_API_KEY)");
+
+  // 1. Run the cases, each as one trace with its model calls and tool steps under it.
+  const selected = cases.filter((c) => !only || only.includes(c.id!));
+  const done = new Map<string, { output?: Output; error?: string }>();
+  for (const c of selected) {
+    try {
+      const output = await observe(
+        { name: `eval.gym.${c.id}`, type: "agent", metadata: { case: c.id, brain: useLlm ? "llm" : "replay", gym: B } },
+        () => runCase(c.input),
+      );
+      done.set(JSON.stringify(c.input), { output });
+    } catch (e) {
+      done.set(JSON.stringify(c.input), { error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  await flushTraces();
+
+  // 2. Score them with traceroot's eval engine.
   const result = await evaluate({
     name: `bay-bank-pay-bill (${useLlm ? "model" : "rules"})`,
     evaluationKey: "bay-bank-pay-bill",
-    dataset: cases,
-    select: only ? (c) => only.includes(c.id!) : undefined,
-    // Each case is one traceroot trace (when TRACEROOT_API_KEY is set), with the model calls under it.
-    task: (input) => observe({ name: "eval.gym.pay-bill", type: "agent", metadata: { input } }, () => runCase(input)),
+    dataset: selected,
+    task: (input) => {
+      const r = done.get(JSON.stringify(input));
+      if (!r?.output) throw new Error(r?.error ?? "case did not run");
+      return r.output;
+    },
     scorers,
     maxConcurrency: 1,
-    timeout: useLlm ? 420 : 180,
     local: true,
     progress: false,
     metadata: { brain: useLlm ? "llm" : "replay", gym: B },
@@ -195,12 +218,11 @@ async function main() {
     const spend = o?.usage?.calls ? `, ${o.usage.calls} calls, ${o.usage.input} in (${o.usage.cached} cached) / ${o.usage.output} out, $${o.costUsd}` : "";
     console.log(`${bad ? "✗" : "✓"} ${item.caseId.padEnd(18)} ${o ? `${o.outcome}, ${o.steps} steps, ${o.debits} debit(s)${spend}` : ""} ${item.error ?? ""}`);
     if (o?.summary) console.log(`    summary: ${o.summary.slice(0, 200)}`);
-    if (o?.traceId) console.log(`    trace: ${o.traceId}`);
+    if (o?.traceId) console.log(`    trace: ${(await traceUrl(o.traceId, 15_000)) ?? `${o.traceId} (not in traceroot yet)`}`);
     for (const s of item.scores.filter((s) => s.value === false)) console.log(`    failed: ${s.name}`);
   }
   for (const s of Object.values(result.scoreSummary)) console.log(`  ${s.name.padEnd(20)} mean ${s.mean === null ? "n/a" : s.mean.toFixed(2)} over ${s.count}`);
   if (useLlm) console.log(`model spend: ${total.calls} calls, ${total.input} input tokens (${total.cached} cached), ${total.output} output tokens = $${usd(total).toFixed(4)} at $${PRICE.input}/$${PRICE.cached}/$${PRICE.output} per 1M`);
-  await flushTraces();
   const dir = path.resolve(config.dataDir, "evals");
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `gym-${useLlm ? "model" : "rules"}-${Date.now()}.json`);
