@@ -5,7 +5,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { config } from "./config";
 
-export type User = { id: string; name: string; profileId?: string };
+export type User = { id: string; name: string; profileId?: string; /** Notte vault with this user's logins (lib/vault.ts). */ vaultId?: string };
 export type Site = { id: string; userId: string; name: string; loginUrl: string; connectedAt?: string };
 export type Step = { at: string; tool: string; input: unknown; output: unknown; blocked?: boolean };
 export type Run = {
@@ -73,6 +73,8 @@ type DB = {
   lessons: Lesson[];
   messages: Message[];
   chat: ChatEvent[];
+  /** Non-secret labels for vault logins, by user then domain. The secrets themselves live in the Notte vault. */
+  vaultLogins?: Record<string, Record<string, import("./vault").LoginMeta>>;
   /** Where to send Photon updates. Captured from the first inbound message. */
   photonSpace?: { spaceId: string; senderId?: string };
 };

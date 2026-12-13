@@ -11,6 +11,7 @@ import { read, update, now } from "../store";
 import { isSensitiveLabel, pageMismatch } from "../trust/policy";
 import { consumeApproval, requestApproval } from "../trust/approvals";
 import { latestInboundEmails } from "../adapters/primitive";
+import { redact, resolveSecrets } from "../react-agent/secrets";
 
 type Element = { id: string; type: string; label: string };
 export type ToolCtx = {
@@ -27,7 +28,7 @@ const truncate = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}\n..
 function log(ctx: ToolCtx, name: string, input: unknown, output: unknown, blocked = false) {
   update((db) => {
     const run = db.runs.find((r) => r.id === ctx.runId);
-    run?.steps.push({ at: now(), tool: name, input, output, ...(blocked ? { blocked } : {}) });
+    run?.steps.push({ at: now(), tool: name, input: redact(ctx.runId, input), output: redact(ctx.runId, output), ...(blocked ? { blocked } : {}) });
   });
 }
 
@@ -43,7 +44,7 @@ function step<I, O>(ctx: ToolCtx, name: string, fn: (input: I) => Promise<O>) {
     }, input);
     const blocked = typeof out === "object" && out !== null && "blocked" in out;
     log(ctx, name, input, out, blocked);
-    return out;
+    return redact(ctx.runId, out);
   };
 }
 
@@ -164,10 +165,10 @@ export function buildTools(ctx: ToolCtx) {
     }),
 
     fill: tool({
-      description: "Type a value into an input. target = element id or CSS selector from observe.",
+      description: "Type a value into an input. target = element id or CSS selector from observe. {{secret:...}} placeholders are typed as their real value.",
       inputSchema: z.object({ target: z.string(), value: z.string() }),
       execute: step(ctx, "fill", async ({ target: ref, value }: { target: string; value: string }) => {
-        const r = await n().execute(ctx.sessionId, { type: "fill", ...target(ref), value });
+        const r = await n().execute(ctx.sessionId, { type: "fill", ...target(ref), value: resolveSecrets(ctx.runId, value) });
         return { success: r.success, message: r.message };
       }),
     }),

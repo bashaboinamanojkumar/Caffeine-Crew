@@ -9,6 +9,8 @@ import { buildTools, type ToolCtx } from "./tools";
 import { learnFromRun, lessonsFor } from "./learn";
 import { notify } from "../adapters/notify";
 import { config } from "../config";
+import { preloadVaultSecrets, vaultLoginHint } from "../vault";
+import { clearSecrets } from "../react-agent/secrets";
 
 const SYSTEM = `You are a careful personal agent that does chores in a real browser on the user's behalf.
 - Start with observe. Only use targets exactly as listed by the latest observe (element ids or formFields selectors). Never invent selectors.
@@ -49,10 +51,13 @@ export async function runChore(choreId: string, opts: RunOptions = {}): Promise<
     try {
       await notte().sessions.execute(sessionId, { type: "goto", url: chore.startUrl });
       const lessons = lessonsFor(choreId);
+      // A saved login from the user's Notte vault lets the agent sign in again when the session expired.
+      // The model gets placeholders only; tools.ts fill swaps in the values (lib/vault.ts).
+      const saved = await preloadVaultSecrets(run.id, chore.loginUrl, userId).catch((e) => void console.warn("[vault]", e instanceof Error ? e.message : e));
       const result = await generateText({
         model: model(),
         system: SYSTEM + (lessons.length ? `\n\nLessons from your previous runs of this chore:\n- ${lessons.join("\n- ")}` : ""),
-        prompt: chore.task,
+        prompt: saved ? `${chore.task}\n\n${vaultLoginHint(saved)}` : chore.task,
         tools: buildTools(ctx),
         stopWhen: [stepCountIs(opts.maxSteps ?? 30), hasToolCall("finish")],
       });
@@ -78,6 +83,7 @@ export async function runChore(choreId: string, opts: RunOptions = {}): Promise<
     } catch (e) {
       patch({ status: "failed", error: e instanceof Error ? e.message : String(e) });
     } finally {
+      clearSecrets(run.id);
       await stopSession(sessionId);
       patch({ endedAt: now() });
     }

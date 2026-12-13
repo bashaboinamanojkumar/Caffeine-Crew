@@ -1,5 +1,6 @@
 "use client";
 import { Viewer } from "./Viewer";
+import { SettingsButton } from "./Settings";
 import { useCallback, useEffect, useState } from "react";
 
 type Chore = { id: string; title: string; loginUrl: string };
@@ -107,7 +108,7 @@ export default function Home() {
     <main>
       <header>
         <div className="brand"><span className="mark" aria-hidden="true" /> Personal agent</div>
-        <span className="muted">Powered by <strong>Notte</strong></span>
+        <div className="row"><span className="muted">Powered by <strong>Notte</strong></span><SettingsButton /></div>
       </header>
       <div className="workspace">
         <section className="browser" aria-label="Browser">

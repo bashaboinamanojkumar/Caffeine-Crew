@@ -2,6 +2,7 @@
 // Chat with the ReAct agent while watching its browser. The agent narrates, asks for what only you know
 // (forms rendered from its generative UI), hands you the browser for CAPTCHAs, and asks before it pays.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { SettingsButton } from "../Settings";
 import { Viewer } from "../Viewer";
 import { GenUI } from "./GenUI";
 import type { ChatEvent } from "@/lib/store";
@@ -80,7 +81,7 @@ export default function ChatPage() {
     <main>
       <header>
         <div className="brand"><span className="mark" aria-hidden="true" /> Personal agent · chat</div>
-        <a className="muted" href="/">Classic view</a>
+        <div className="row"><a className="muted" href="/">Classic view</a><SettingsButton /></div>
       </header>
       <div className={s.layout}>
         <section className={`browser ${s.browser}`} aria-label="Live browser">

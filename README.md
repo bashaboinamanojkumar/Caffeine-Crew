@@ -197,6 +197,20 @@ DATA_DIR=.data/eval npx tsx scripts/eval-gym.ts   # traceroot eval over 6 gym sc
 
 `CHAT_TARGET=parabank`, or "… on parabank" in the chat, points the same agent at ParaBank instead.
 
+## Logins & keys (gear icon) and the Notte vault
+
+The gear icon, top right on `/` and `/chat`, opens **Logins & keys**. It keeps each saved login in the user's [Notte vault](https://docs.notte.cc/docs/logins/vaults), grouped by purpose: banks, bills & utilities, email, subscriptions, shopping & disputes, and other. A last section shows which messaging, approval and model keys the server has.
+
+- **Write-only.** Passwords and 2FA setup keys go straight to the vault.
+  - The UI and the API (`/api/vault`, behind `APP_TOKEN`) only ever say "password set" or "2FA". You can replace or delete a secret, never read it back.
+  - A blank password field on Replace keeps the stored password.
+  - db.json holds only the vault id and labels.
+- **The agent signs in with placeholders.** When a run starts on a site that has a saved login, the login goes into that run's in-memory secret store (`lib/vault.ts`), and the model gets `{{secret:vault.username}}`, `{{secret:vault.password}}` and `{{secret:vault.mfa}}`.
+  - `{{secret:vault.mfa}}` is a fresh TOTP code each time it is typed.
+  - The fill tool swaps a placeholder for the real value at the last moment. The value is masked in the step log, the chat and traceroot.
+  - This is the same placeholder path the chat agent uses for passwords you type, and it lets either runner sign in again after the session expires.
+- **Secret proxy.** Notte's browser-side [secret proxy](https://docs.notte.cc/docs/integrations/secret-proxy) keeps values out of the browser too, but it needs an Evervault or VGS account, or your own proxy. It isn't wired in. Today the real value exists only in this process's memory, for one run.
+
 ## Known limitations
 
 - **IndexedDB isn't saved in profiles.** We checked on Dec 13, 2026: a profile restored cookies and localStorage, but an IndexedDB record written in the same session came back empty. Notte's [profile docs](https://docs.notte.cc/features/sessions/browser-profiles) say the same. Apps that keep auth in IndexedDB (redux-persist/localforage, some Firebase setups) will look logged out on the next run. Workarounds:
