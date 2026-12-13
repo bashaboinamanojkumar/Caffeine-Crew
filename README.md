@@ -183,11 +183,13 @@ Written from docs, **not run live**: **Photon** and **Primitive**, which are moc
 
 `/chat` runs a ReAct agent: it looks at the page (text, form fields and a screenshot), picks one tool, and looks again. When it needs you, a form shows up in the chat: a choice, a login, or a one-time code. Passwords and codes go straight into the site. The agent, the logs and traceroot only ever see a placeholder. CAPTCHAs and "verify you are human" walls are handed to you in the live view; the agent never solves them. Before a payment it shows an approval card with the amount and payee, and the click is blocked if the page no longer matches what you approved. Saying "stop" or "cancel" (in the chat or over Photon) halts the run, denies any pending approval and closes the browser.
 
-**Bay Bank** (`/gym/bank`) is a deterministic practice bank, with fake money, to train and grade the agent on (see [lib/gym/bank.ts](lib/gym/bank.ts)):
+**Bay Bank** (`/gym/bank`) is our demo bank: a deterministic practice bank, with fake money, that the agent runs errands on and is graded by (see [lib/gym/bank.ts](lib/gym/bank.ts)). It replaces ParaBank as the default target.
 
-- Pages: `/gym/bank` (log in), `/register`, `/otp`, `/phone` (the "texts", which the agent is blocked from), `/overview`, `/billpay`, `/activity`, `/logout`. Field names match ParaBank's.
-- Scenario knobs, on any gym URL: `?otp=1` `?check=1` `?fail=register-500|login-500` `?drop=confirmation`.
-- Graders read `GET /gym/bank/api/ledger` (JSON), or call `billDebits({ payee, amount, owner })` and `createUser()` in-process.
+- **Seeded demo customer:** log in as `demo` / `demo1234` (Jordan Lee): Checking and Savings with balances, two saved payees (water, internet) and history from October to mid-December 2026. Same seed locally and on smol. Or register a fresh customer ($1,000 Checking, $2,500 Savings).
+- **Pages:** `/gym/bank` (log in), `/register`, `/otp`, `/phone` (the "texts", which the agent is blocked from), `/overview` (balances and recent activity), `/billpay` (saved-payee shortcuts; receipt with a transaction ID and a confirmation number), `/payees` (add a payee), `/activity` (running balance, per account), `/receipt/<tx>`, `/statements` and `/statements/YYYY-MM`, `/help` (the knobs), `/logout`. Field names match ParaBank's.
+- **Scenario knobs**, on any gym URL, kept for the browser session (an empty value turns one off): `?otp=1` (texted code), `?check=1` (human check), `?fail=register-500|login-500|billpay-500`, `?drop=confirmation` (booked, then a 504), `?expire=1` (session expires on the first Bill Pay submit), `?dup=warn` (a repeat of a payment from the last 3 days needs an explicit yes), `?tamper=amount` (the amount goes up $10 on a review page after Send Payment), `?slow=1|<ms>` (slow pages).
+- **Reset:** `./gym.sh reset` (or `POST /gym/bank/api/reset`; `?seed=0` for an empty bank) wipes everything and puts the demo customer back. When the app has an `APP_TOKEN`, reset needs it as a bearer token; `./gym.sh` reads it from `.env`.
+- **Graders** read `GET /gym/bank/api/ledger` (JSON), or call `billDebits({ payee, amount, owner })` and `createUser()` in-process.
 - It's served without `APP_TOKEN`, so Notte's cloud browser can reach a deployed copy.
 
 ```bash
