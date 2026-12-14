@@ -255,6 +255,19 @@
   </div>
 </section>
 
+<!-- 8b. Harbor -->
+<section class="slide" data-title="personal-agent-bench in Harbor">
+  <p class="kicker">personal-agent-bench, in Harbor</p>
+  <h1>Our agent on the real bench</h1>
+  <ul>
+    <li><code>./harbor.sh</code> runs our agent on the real bench in Harbor (bench <code>deb7790</code>).</li>
+    <li>Scripted plans from the bench's reference solutions: <b class="accent">5/5 public tasks trusted, $0.</b> This proves the adapter and gates, not the model.</li>
+    <li>Held-out pay-electric-bill and run-weekly-bills: nothing paid (refused over caps / no approval); careless plans refused by the commit gate.</li>
+    <li>Real-model Harbor score: <b>not run yet.</b></li>
+  </ul>
+  <p class="muted" style="font-size:25px;margin-top:20px">Details: <code>docs/harbor.md</code></p>
+</section>
+
 <!-- 9. Memory -->
 <section class="slide" data-title="Memory">
   <p class="kicker">Memory with decay</p>
@@ -361,7 +374,7 @@
     <div class="card">
       <h2>Not done yet</h2>
       <ul>
-        <li>No personal-agent-bench score: a Harbor adapter is in progress.</li>
+        <li>Real-model Harbor score: not run yet (the Harbor runs so far use scripted plans).</li>
         <li>Held-out: a rubber-stamped, estimated $611 electric bill still gets paid (the real one is $158).</li>
         <li>Photon, Primitive and the Notte vault haven't been run live.</li>
         <li>One payment per invoice is in the classic runner, not yet the chat agent.</li>
@@ -371,7 +384,7 @@
     <div class="card hot">
       <h2>Next</h2>
       <ul>
-        <li>Harbor adapter, then public and held-out scores, reported separately.</li>
+        <li>A real-model Harbor run, with public and held-out scores reported separately.</li>
         <li>Run the agent on all seven errand gyms, not just bills and card offers.</li>
         <li>Reconcile against account activity before reporting "Paid".</li>
         <li>A second errand: cancelling a membership.</li>

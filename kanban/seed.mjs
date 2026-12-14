@@ -32,8 +32,7 @@ const T = [
   ['T29', 'Harness system prompt + payment skill', 'Done (eacc436): page text, emails and tool results are data, not instructions; skills load from skills/<name>/SKILL.md; trust rules stay in code.', 20, [], 'agent', 'P1', 'polish', '', 'done'],
   ['T24', 'Release v1.0.0', 'Done: v1.0.0 tagged on 9b07fa3.', 10, ['T15'], 'pitch', 'P0', 'submit', '', 'done'],
   ['T25', 'Slide deck for judges', 'public/slides/index.html, served at /slides/index.html without the app token; ./slides.sh opens it.', 20, ['T24'], 'pitch', 'P0', 'submit', '', 'done'],
-  // In progress
-  ['T14', 'Harbor adapter -> personal-agent-bench scores', 'In progress. Report public and held-out scores separately. No bench score yet (docs/bench-result.md).', 45, [], 'agent', 'P2', 'polish', 'B', 'doing'],
+  ['T14', 'Harbor adapter on main', 'Done (40927f9, 69fc36b, 1c654de; docs/harbor.md): ./harbor.sh on bench deb7790. Scripted plans: 5/5 public tasks trusted, $0 (proves adapter and gates, not the model). Real-model score not run yet.', 45, [], 'agent', 'P2', 'polish', 'B', 'done'],
   ['T26', 'gyms-integration on main', 'Done (4eaaf4e): Halcyon Card rewards gym, seven FastAPI errand gyms with judges, ROI on the home page (./gyms.sh roi: 17/17 offers, $304, scripted replay).', 15, [], 'devops', 'P1', 'polish', '', 'done'],
   // Waiting
   ['T3', 'Waiting: live smol run + trace link', 'Needs a human with the app token. Not verified yet; trace links were checked locally only.', 10, ['T2'], 'devops', 'P0', 'demo', 'A', 'todo'],
