@@ -138,15 +138,15 @@ li { margin-bottom: 6px; }
 .roi { border: 1px solid rgba(255, 255, 255, .55); background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border-radius: 22px; overflow: hidden; box-shadow: 0 10px 40px rgba(0, 0, 0, .12); }
 .roi-body { padding: 20px; display: grid; gap: 16px; }
 .roi-head { flex-wrap: wrap; justify-content: flex-start; }
-.tag { font: 12px/1.5 ui-monospace, monospace; background: #fff4c8; border: 1px solid; border-radius: 3px; padding: 2px 8px; }
+.tag { display: inline-flex; align-items: center; height: 22px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--orange-text); background: rgba(255, 149, 0, .15); }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
 .tile { border: 1px solid rgba(0, 0, 0, .08); border-radius: 14px; background: rgba(255, 255, 255, .7); padding: 12px 14px; display: grid; gap: 2px; }
 .tile strong { font-size: 26px; letter-spacing: -.04em; line-height: 1.1; }
 .tile span { color: var(--muted); font-size: 13px; }
 .scroll { overflow-x: auto; }
 .roi table { width: 100%; border-collapse: collapse; font-size: 14px; background: rgba(255, 255, 255, .7); border-radius: 12px; overflow: hidden; }
-.roi th, .roi td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid #dcdcdf; }
-.roi th { background: #eeeeec; font: bold 12px/1.4 ui-monospace, monospace; }
+.roi th, .roi td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: .5px solid var(--sep); }
+.roi th { background: var(--fill); font-size: 12px; font-weight: 600; color: var(--label2); }
 .roi .muted { font-size: 12px; }
-.fail { color: #a32411; }
+.fail { color: var(--red-text); }
 .small { font-size: 13px; }
