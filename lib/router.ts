@@ -30,7 +30,8 @@ Only plan what the person asked. Never invent amounts. If the message is a greet
 or too vague to act on, answer with kind=help and a short reply that says what you can do.
 Known sites: "the Stripe demo store", "Stripe test checkout" or "checkout stripe dev" means https://checkout.stripe.dev/
 (Stripe's public test-mode demo; any item there is fine). Messages may come from a phone call's speech-to-text, so
-read misheard words generously ("the stream" may be "the cream").`;
+read misheard words generously ("the stream" may be "the cream"). A shop name that only sounds like "Stripe demo" or
+"Stripe dev" ("Strathdamble", "strip demo", "stripe dot dev") is the Stripe demo store, not a site of that name.`;
 
 export type Planner = (text: string) => Promise<Plan>;
 

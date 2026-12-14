@@ -10,7 +10,7 @@
 // ELEVENLABS_AGENT_ID, PHOTON_VOICE_NUMBER) are appended to .env; secrets are never printed.
 import { appendFileSync, readFileSync, existsSync } from "node:fs";
 import { randomBytes } from "node:crypto";
-import { VOICE_FIRST_MESSAGE, VOICE_PROMPT } from "../lib/voice";
+import { VOICE_FIRST_MESSAGE, VOICE_KEYWORDS, VOICE_PROMPT } from "../lib/voice";
 
 const EL = "https://api.elevenlabs.io";
 const PH = `https://api.photon.codes/v1/projects/${process.env.PHOTON_PROJECT_ID}/platforms`;
@@ -63,6 +63,7 @@ async function main() {
       // Ask us only once the caller has finished speaking: a speculative request carries half a sentence,
       // and our answer can start a purchase, so it must not act on one.
       turn: { speculative_turn: false },
+      asr: { keywords: VOICE_KEYWORDS },
       agent: {
         first_message: VOICE_FIRST_MESSAGE,
         language: "en",
