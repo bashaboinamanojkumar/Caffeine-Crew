@@ -124,6 +124,9 @@ See [`.env.example`](.env.example). Required: `NOTTE_API_KEY`, `OPENAI_API_KEY`.
 | `PRIMITIVE_API_KEY`, `PRIMITIVE_WEBHOOK_SECRET`, `PRIMITIVE_FROM`, `NOTIFY_EMAIL` | Email. Empty = mock |
 | `APP_URL` | Public URL used in messages |
 | `OWNER_PHONE` | Your phone number. Texts from it are obeyed (`NOTIFY_EMAIL` is the trusted email) |
+| `ELEVENLABS_API_KEY`, `ELEVENLABS_AGENT_ID`, `VOICE_LLM_SECRET`, `PHOTON_VOICE_NUMBER` | Phone calls. `scripts/setup-voice.ts` creates the agent and fills these in |
+| `ELEVENLABS_WEBHOOK_SECRET` | Optional ElevenLabs post-call webhook (`/api/voice/elevenlabs`) |
+| `VOICE_ALLOW_BROWSER_TESTS` | Dev only. `1` = a call without caller ID (ElevenLabs' browser test) counts as your phone |
 
 ## Sponsors
 
@@ -196,7 +199,16 @@ Written from docs, **not run live**: **Photon** and **Primitive**, which are moc
   - The payment still needs your approval, and an approval over the limit is refused without asking.
 - **Any website.** A request that isn't the built-in bill is planned by the model into a web task ([lib/router.ts](lib/router.ts)). Example: "Buy the cream on checkout.stripe.dev (Stripe test mode), up to $40" runs on Stripe's public test checkout with the test card `4242 4242 4242 4242`. Notte sees and fills the card fields inside Stripe's iframe, and the payment check reads the total from inside the iframe too.
 - **Notte secret proxy** (optional, see below): with `NOTTE_SECRET_PROXY_HOSTS` set (for example `@payments`), Wallet runs route those hosts through your tokenizer too.
-- **Phone calls** aren't wired: no voice provider is configured, so the Phone tab says so.
+- **Phone calls** ([lib/voice.ts](lib/voice.ts)). You call the agent's Photon number. Photon sends the call over SIP to an ElevenLabs agent, which handles speech-to-text and text-to-speech. Its "custom LLM" is this app (`/api/voice/llm`), so every spoken turn goes through the same pipeline as a text:
+  - Only your own numbers (Avatar or `OWNER_PHONE`, by caller ID) are obeyed.
+  - Purchases still need a Wallet payment method and a limit. You can say the limit: "up to fifty dollars".
+  - Payments are **never approved by voice**, because caller ID can be faked. The approval is texted to you, and you approve it in the app or reply `yes <code>`.
+  - While you are quiet, the agent speaks what happened since your last turn. After you hang up, it texts what you missed.
+  - Setup is one script (no dashboards). It creates the ElevenLabs agent, imports the Photon line as a SIP-trunk number with fresh digest credentials, and points the Photon voice profile at `sip:<number>@sip.rtc.elevenlabs.io:5061;transport=tls`:
+    ```bash
+    npx tsx --env-file-if-exists=.env scripts/setup-voice.ts https://<public-url>
+    ```
+    Photon sells the line (a US number, $2 a month; buying one needs a card on the Photon organization). The ElevenLabs free plan includes 15 call minutes a month.
 
 To try it locally without sending real texts or emails:
 

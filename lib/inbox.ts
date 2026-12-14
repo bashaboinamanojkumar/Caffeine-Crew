@@ -8,6 +8,7 @@ import { spentTodayUsd } from "./trust/approvals";
 import { viewerAspectRatio } from "./notte";
 import { secretProxyStatus } from "./secret-proxy";
 import { gymBase } from "./react-agent/tasks";
+import { voiceConfig } from "./voice";
 
 const LIVE = new Set(["running", "waiting_approval", "waiting_input"]);
 
@@ -16,9 +17,26 @@ export function channels() {
   return [
     { id: "email", label: "email", address: config.primitive.from || undefined, state: config.primitive.mock ? "mock" : "live" },
     { id: "sms", label: "SMS / iMessage", address: process.env.PHOTON_NUMBER || undefined, state: config.photon.mock ? "mock" : "live" },
-    { id: "phone", label: "phone", address: undefined, state: "off", note: "Voice calls need a voice provider; none is configured." },
+    phoneChannel(),
     { id: "browser", label: "browser", address: "Notte cloud browser", state: config.notte.apiKey ? "live" : "off", note: secretProxyStatus().on ? `Secret proxy on for ${secretProxyStatus().hosts.join(", ")}` : undefined },
   ] as const;
+}
+
+/** The phone chip: calls to the Photon line are answered by the ElevenLabs agent (lib/voice.ts). */
+function phoneChannel() {
+  const v = voiceConfig();
+  const ready = Boolean(v.apiKey && v.agentId && v.llmSecret);
+  return {
+    id: "phone",
+    label: "phone",
+    address: v.number || undefined,
+    state: ready && v.number ? "live" : "off",
+    note: !ready
+      ? "Calls need ElevenLabs: set ELEVENLABS_API_KEY, then run scripts/setup-voice.ts."
+      : v.number
+        ? "Answered by the ElevenLabs agent. Only your own numbers (Avatar) are obeyed."
+        : "ElevenLabs agent ready. No Photon line takes calls yet.",
+  } as const;
 }
 
 export function inbox() {
@@ -94,8 +112,8 @@ export function feeds() {
   return {
     email: msgs("email"),
     sms: msgs("photon"),
-    /** No voice provider yet, so no calls. */
-    phone: [] as Array<{ id: string; from?: string; at: string; text: string; conversationId?: string }>,
+    /** Phone calls: one entry per call, with what the caller said last. */
+    phone: calls(),
     browser: [...db.runs].reverse().slice(0, 30).map((r) => ({
       id: r.id,
       title: (r.conversationId && title.get(r.conversationId)) || r.choreId,
@@ -107,6 +125,19 @@ export function feeds() {
       viewerUrl: LIVE.has(r.status) ? r.viewerUrl : undefined,
     })),
   };
+}
+
+function calls(): Array<{ id: string; from?: string; at: string; text: string; conversationId?: string }> {
+  const db = read();
+  return db.conversations
+    .filter((c) => c.channel === "voice")
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .slice(0, 60)
+    .map((c) => {
+      const said = db.messages.filter((m) => m.channel === "voice" && m.conversationId === c.id);
+      const last = said.at(-1);
+      return { id: c.id, from: c.from, at: c.updatedAt, text: last ? `“${last.text.slice(0, 200)}”${c.callEndedAt ? "" : " · on the call"}` : "Call started", conversationId: c.id };
+    });
 }
 
 export function thread(conversationId: string) {
