@@ -8,6 +8,8 @@ import { Viewer } from "./Viewer";
 import { SettingsButton } from "./Settings";
 import { Roi } from "./Roi";
 import { GenUI } from "./chat/GenUI";
+import { StepGroup } from "./StepGroup";
+import { foldSteps } from "@/lib/chat-steps";
 import { I } from "./home-icons";
 import { getJson, sendJson, usePoll } from "./connection";
 import type { ChatEvent } from "@/lib/store";
@@ -226,9 +228,13 @@ export default function Home() {
                   <ReachList channels={inbox.channels} />
                 </div>
               )}
-              {thread?.events.map((ev) => (
-                <EventView key={ev.id} ev={ev} thread={thread} onAnswer={answer} onDecide={decide} onWallet={() => setDrawer("wallet")} refresh={refreshThread} />
-              ))}
+              {thread && foldSteps(thread.events).map((it, i, all) =>
+                it.kind === "steps" ? (
+                  <StepGroup key={it.id} events={it.events} live={i === all.length - 1 && it.runId === thread.run?.id && LIVE.has(thread.run?.status ?? "")} />
+                ) : (
+                  <EventView key={it.ev.id} ev={it.ev} thread={thread} onAnswer={answer} onDecide={decide} onWallet={() => setDrawer("wallet")} refresh={refreshThread} />
+                ),
+              )}
               <div ref={endRef} />
             </div>
             <form className={s.composer} onSubmit={(e) => { e.preventDefault(); if (canType) void send(text); }}>

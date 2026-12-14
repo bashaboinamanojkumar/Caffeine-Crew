@@ -1,0 +1,21 @@
+/* Folded step notes in the chat (app/StepGroup.tsx). Quiet on purpose: a muted capsule, not a bubble. */
+.steps { align-self: flex-start; max-width: 88%; min-width: 0; }
+.steps summary {
+  display: flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer; list-style: none;
+  padding: 6px 12px; border-radius: 999px; background: var(--fill2, rgba(118, 118, 128, .075));
+  color: var(--label2, #6b6b72); font-size: 12.5px; font-weight: 500; user-select: none;
+}
+.steps summary::-webkit-details-marker { display: none; }
+.steps summary:hover { background: var(--fill, rgba(118, 118, 128, .13)); }
+.steps summary:focus-visible { outline: 2px solid var(--blue, #0a7aff); outline-offset: 2px; }
+.title { white-space: nowrap; color: var(--label, #1d1d1f); }
+.latest { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--label3, #9a9aa0); }
+.dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--gray, #8e8e93); }
+.live { background: var(--blue, #0a7aff); animation: pulse 1.4s ease-in-out infinite; }
+.chev { flex: none; width: 6px; height: 6px; margin-left: 2px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
+.steps[open] .chev { transform: rotate(45deg); }
+.list { margin: 6px 0 2px; padding: 0 12px 0 30px; display: grid; gap: 4px; color: var(--label2, #6b6b72); font-size: 12.5px; line-height: 1.4; }
+.list li { overflow-wrap: anywhere; }
+.list li::marker { color: var(--label3, #9a9aa0); }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .live { animation: none; } }

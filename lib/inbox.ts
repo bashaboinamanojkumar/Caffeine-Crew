@@ -119,7 +119,8 @@ export function feeds() {
     browser: [...db.runs].reverse().slice(0, 30).map((r) => ({
       id: r.id,
       title: (r.conversationId && title.get(r.conversationId)) || r.choreId,
-      status: r.status,
+      // A run you stopped ended on purpose: say "stopped", not "failed".
+      status: r.stopped ? "stopped" : r.status,
       steps: r.steps.length,
       at: r.startedAt,
       summary: (r.summary ?? r.error ?? "").slice(0, 200),
