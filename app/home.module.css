@@ -331,3 +331,104 @@
 .itemTop strong { line-height: 1.3; }
 .entryText strong, .entryText small { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; overflow: visible; }
 .addr a { white-space: normal; }
+
+/* Phone (≤700px): one view at a time, switched from a floating glass tab bar, like an iOS app. The chat fills the
+   screen with its composer at the bottom; Inbox is the channels and what came in; Browser is the live window and
+   limits. Avatar and Wallet open as bottom sheets. Wider screens ignore all of this. */
+.tabbar, .watch { display: none; }
+@media (max-width: 700px) {
+  /* Top space is padding, not the header's margin: a margin collapses through <main> and adds to body's 100vh. */
+  .page { padding: 8px 0 calc(86px + env(safe-area-inset-bottom)); }
+  .page header { top: max(8px, env(safe-area-inset-top)); margin-top: 0; width: calc(100% - 16px); height: 48px; padding: 0 8px 0 12px; }
+  .shell { padding: 8px; gap: 8px; }
+  .app { display: block; padding: 0; height: auto; min-height: 0; border-radius: 0; box-shadow: none; }
+  .app::before, .rail { display: none; }
+
+  .page[data-view="chat"] .side, .page[data-view="chat"] .browser, .page[data-view="chat"] .roiArea,
+  .page[data-view="inbox"] .chat, .page[data-view="inbox"] .browser,
+  .page[data-view="browser"] .chat, .page[data-view="browser"] .side, .page[data-view="browser"] .roiArea { display: none; }
+
+  /* Chat: exactly one screen tall, so the log scrolls and the composer stays in reach of the thumb. */
+  .chat { height: calc(100dvh - 72px - 86px - env(safe-area-inset-bottom) - max(0px, env(safe-area-inset-top) - 8px)); min-height: 360px; }
+  .paneHead { padding: 10px 10px 9px 14px; }
+  .chatTools select { max-width: 112px; }
+  .newBtn { width: 34px; height: 34px; padding: 0; justify-content: center; border-radius: 50%; font-size: 0; }
+  .newBtn svg { width: 16px; height: 16px; }
+  .watch {
+    display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; font-size: 13px; font-weight: 600;
+    color: var(--green-text); background: rgba(52, 199, 89, .16); box-shadow: none;
+  }
+  .watch i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); animation: pulse 1.4s ease-in-out infinite; }
+  .log { max-height: none; padding: 12px; }
+  .msg > span { max-width: 88%; }
+  /* Suggestions scroll sideways instead of stacking three rows above the input. */
+  .chips { flex-wrap: nowrap; overflow-x: auto; margin: 0 -12px; padding: 0 12px 2px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip, .stop { flex: none; white-space: nowrap; padding: 7px 13px; font-size: 13px; }
+  .composer { padding: 8px 10px 10px; }
+
+  /* Inbox and Browser scroll with the page, not inside a box. */
+  .side { gap: 8px; }
+  .list { max-height: none; overflow: visible; }
+  .feed { min-height: 50dvh; }
+  .browser { border-radius: 22px; }
+  .roiArea { padding: 8px; }
+
+  /* 16px text in fields, or iOS zooms the page when one is focused. */
+  .shell input, .shell select, .drawer input, .drawer select { font-size: 16px; }
+  .chatTools select { font-size: 15px; }
+
+  .tabbar {
+    position: fixed; z-index: 30; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom));
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); height: 62px; padding: 5px; border-radius: 999px; isolation: isolate;
+    box-shadow: var(--rim), 0 14px 34px -14px rgba(38, 40, 100, .45);
+  }
+  .tabbar::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+    background: rgba(255, 255, 255, .62); -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%);
+  }
+  .tabbar button {
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0;
+    padding: 0; border-radius: 999px; font-size: 10.5px; font-weight: 600; color: var(--label2); background: transparent; box-shadow: none;
+  }
+  .tabbar button[aria-current="true"] { color: var(--blue); background: rgba(118, 118, 128, .12); }
+  .tabbar button:enabled:active { transform: scale(.94); }
+  .tabbar svg { width: 22px; height: 22px; }
+  .tabbar span { margin-left: 0; }
+  .tabAvatar {
+    width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff;
+    background: linear-gradient(145deg, #7aa8ff, #9a7cf6);
+  }
+  .badge {
+    position: absolute; top: 3px; left: calc(50% + 5px); min-width: 17px; height: 17px; padding: 0 4px; border-radius: 99px;
+    display: grid; place-items: center; font-size: 10.5px; font-weight: 700; color: #fff; background: var(--orange); box-shadow: 0 0 0 2px rgba(255, 255, 255, .9);
+  }
+  .liveDot {
+    position: absolute; top: 7px; left: calc(50% + 7px); width: 9px; height: 9px; border-radius: 50%;
+    background: var(--green); box-shadow: 0 0 0 2px rgba(255, 255, 255, .9); animation: pulse 1.4s ease-in-out infinite;
+  }
+
+  /* Avatar and Wallet: a bottom sheet with a grabber, over the tab bar. */
+  .drawer {
+    top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: 92dvh; border-radius: 26px 26px 0 0;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom)); animation: sheet .28s cubic-bezier(.2, .8, .2, 1);
+  }
+  .drawerHead { padding-top: 22px; }
+  .drawerHead::before { content: ""; position: absolute; top: 7px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: rgba(60, 60, 67, .28); }
+  .drawer section { margin: 0 8px 8px; }
+  .two { grid-template-columns: minmax(0, 1fr); }
+}
+@keyframes sheet { from { transform: translateY(30%); opacity: .6; } }
+@media (max-width: 700px) and (prefers-reduced-motion: reduce) { .drawer, .watch i, .liveDot { animation: none; } }
+
+/* Buttons line up in columns down a list: Copy, then Email / Text / Call, each a fixed width, whatever the word.
+   The state pills in the Avatar sheet get the same treatment. */
+.reachRow .small, .entry .small { flex: none; width: 60px; padding-left: 0; padding-right: 0; text-align: center; }
+.reachRow .action { width: 62px; padding-left: 0; padding-right: 0; justify-content: center; }
+.reachRow > .pill, .entry > .pill:last-child { min-width: 62px; justify-content: center; }
+.reachRow .small, .reachRow .action { height: 30px; padding-top: 0; padding-bottom: 0; }
+/* A suggestion too long for one line reads left to right, as a rounded card rather than a stretched pill. */
+.chip { text-align: left; border-radius: 16px; }
+/* The Settings sheet is rendered inside the header, so the header's layer must sit above the phone tab bar (30).
+   Avatar and Wallet (scrim 40, sheet 41) still cover it. */
+.page header { z-index: 35; }

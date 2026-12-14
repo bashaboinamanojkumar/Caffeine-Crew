@@ -71,3 +71,7 @@
   .chat { height: auto; min-height: 0; }
   .log { max-height: 70vh; }
 }
+/* Phone: 16px text in fields, or iOS zooms the page when one is focused. */
+@media (max-width: 700px) {
+  .field input, .row input { font-size: 16px; }
+}

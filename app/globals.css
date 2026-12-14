@@ -150,3 +150,7 @@ li { margin-bottom: 6px; }
 .roi .muted { font-size: 12px; }
 .fail { color: var(--red-text); }
 .small { font-size: 13px; }
+/* layout.tsx sets viewportFit: cover; keep content clear of the notch in landscape. */
+body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+/* A 350px min-height with a 1280/800 aspect ratio makes the browser placeholder 560px wide: wider than a phone. */
+@media (max-width: 700px) { .stage { min-height: 0; max-width: calc(100% - 16px); } }

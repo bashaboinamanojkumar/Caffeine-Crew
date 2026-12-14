@@ -94,11 +94,13 @@ export default function Home() {
   const [selected, setSelected] = useState<string | undefined>();
   const [tab, setTab] = useState<Channel["id"]>("email");
   const [drawer, setDrawer] = useState<"avatar" | "wallet" | undefined>();
+  // On a phone one view shows at a time (tab bar at the bottom); on wider screens all three sit side by side.
+  const [view, setView] = useState<"chat" | "inbox" | "browser">("chat");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const server = usePoll();
-  const endRef = useRef<HTMLDivElement>(null);
+  const logRef = useRef<HTMLDivElement>(null);
 
   // ?c=<conversation> (links in texts and emails) selects that conversation.
   useEffect(() => {
@@ -129,9 +131,14 @@ export default function Home() {
     return () => clearInterval(t);
   }, [refreshThread, live]);
   const count = thread?.events.length ?? 0;
+  // Scroll the chat log itself, not the page: on a phone the page must stay put under the composer.
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [count, selected]);
+    const log = logRef.current;
+    log?.scrollTo({ top: log.scrollHeight, behavior: "smooth" });
+  }, [count, selected, view]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [view]);
 
   async function send(msg: string, to?: string) {
     if (!msg.trim()) return;
@@ -177,9 +184,16 @@ export default function Home() {
   const initial = (inbox.owner.name || "me").slice(0, 1).toUpperCase();
   const lim = inbox.limits;
   const current = inbox.channels.find((c) => c.id === tab)!;
+  const open = (id?: string) => {
+    if (!id) return;
+    setSelected(id);
+    setView("chat");
+  };
+  const needsYou = inbox.conversations.filter((c) => c.needsYou).length;
+  const browsing = running || Boolean(inbox.activeRunId);
 
   return (
-    <main>
+    <main className={s.page} data-view={view}>
       <header>
         <div className="brand"><span className="mark" aria-hidden="true" /> Personal agent</div>
         <div className="row">
@@ -210,8 +224,10 @@ export default function Home() {
                 <small>{conv ? <span className={`${s.pill} ${s.blue}`}>{CHANNEL_ICON[conv.channel]}{CHANNEL_NAME[conv.channel]}</span> : "Web chat"}</small>
               </div>
               <span className={s.chatTools}>
+                {viewer && <button type="button" className={s.watch} onClick={() => setView("browser")}><i />Watch</button>}
+                {/* A switcher, not a label: it always reads "Recent…" (the title is on the left), so it never shows a cut-off title. */}
                 {inbox.conversations.length > 0 && (
-                  <select aria-label="Recent conversations" value={selected ?? ""} onChange={(e) => setSelected(e.target.value || undefined)}>
+                  <select aria-label="Recent conversations" value="" onChange={(e) => e.target.value && setSelected(e.target.value)}>
                     <option value="">Recent…</option>
                     {inbox.conversations.map((c) => (
                       <option key={c.id} value={c.id}>{c.needsYou ? "● " : ""}{c.title} · {CHANNEL_NAME[c.channel]}</option>
@@ -221,7 +237,7 @@ export default function Home() {
                 <button type="button" className={s.newBtn} onClick={() => setSelected(undefined)}>{I.plus}New</button>
               </span>
             </div>
-            <div className={s.log} aria-live="polite">
+            <div className={s.log} ref={logRef} aria-live="polite">
               {!thread && (
                 <div className={s.hint}>
                   <span className={s.orbBig}>{I.spark}</span>
@@ -237,7 +253,6 @@ export default function Home() {
                   <EventView key={it.ev.id} ev={it.ev} thread={thread} onAnswer={answer} onDecide={decide} onWallet={() => setDrawer("wallet")} refresh={refreshThread} />
                 ),
               )}
-              <div ref={endRef} />
             </div>
             <form className={s.composer} onSubmit={(e) => { e.preventDefault(); if (canType) void send(text); }}>
               {canType ? (
@@ -300,8 +315,8 @@ export default function Home() {
                   ) : feed[tab].map((m) => (
                     <div key={m.id} className={`${s.item} ${m.untrusted ? s.ignored : ""} ${m.direction === "out" ? s.out : ""}`} aria-current={Boolean(m.conversationId) && m.conversationId === selected}
                       role={m.conversationId ? "button" : undefined} tabIndex={m.conversationId ? 0 : undefined}
-                      onClick={() => m.conversationId && setSelected(m.conversationId)}
-                      onKeyDown={(e) => { if (e.key === "Enter" && m.conversationId) setSelected(m.conversationId); }}>
+                      onClick={() => open(m.conversationId)}
+                      onKeyDown={(e) => { if (e.key === "Enter") open(m.conversationId); }}>
                       <span className={`${s.tile} ${m.direction === "out" ? s.t_agent : m.untrusted ? s.t_off : s[`t_${tab}`]}`}>{m.direction === "out" ? I.spark : TAB_ICON[tab]}</span>
                       <div className={s.itemBody}>
                         <span className={s.itemTop}>
@@ -323,7 +338,7 @@ export default function Home() {
                 {tab === "phone" && (
                   feed.phone.length === 0 ? <p className={s.hint}>No calls yet. {inbox.channels.find((c) => c.id === "phone")?.note ?? "Calls to the agent’s number will appear here."}</p>
                   : feed.phone.map((c) => (
-                    <button key={c.id} className={s.item} onClick={() => c.conversationId && setSelected(c.conversationId)}>
+                    <button key={c.id} className={s.item} onClick={() => open(c.conversationId)}>
                       <span className={`${s.tile} ${s.t_phone}`}>{I.phone}</span>
                       <span className={s.itemBody}>
                         <span className={s.itemTop}><strong>Call from {c.from ?? "unknown"}</strong><time>{when(c.at)}</time></span>
@@ -335,7 +350,7 @@ export default function Home() {
                 {tab === "browser" && (
                   feed.browser.length === 0 ? <p className={s.hint}>No browser runs yet. Each website task the agent runs will be listed here.</p>
                   : feed.browser.map((r) => (
-                    <button key={r.id} className={s.item} aria-current={Boolean(r.conversationId) && r.conversationId === selected} onClick={() => r.conversationId && setSelected(r.conversationId)}>
+                    <button key={r.id} className={s.item} aria-current={Boolean(r.conversationId) && r.conversationId === selected} onClick={() => open(r.conversationId)}>
                       <span className={`${s.tile} ${s.t_browser}`}>{I.globe}</span>
                       <span className={s.itemBody}>
                         <span className={s.itemTop}><strong title={r.title}>{r.title}</strong><time>{when(r.at)}</time></span>
@@ -379,7 +394,19 @@ export default function Home() {
       </div>
 
       {/* What it saves you: measured on the practice gyms (lib/roi/measured.json, ./gyms.sh roi). */}
-      <div className="workspace roi-wrap"><Roi /></div>
+      <div className={`workspace roi-wrap ${s.roiArea}`}><Roi /></div>
+
+      <nav className={s.tabbar} aria-label="Sections">
+        <button type="button" aria-current={view === "chat"} onClick={() => setView("chat")}>
+          {I.chat}<span>Chat</span>{needsYou > 0 && <b className={s.badge} aria-label={`${needsYou} need you`}>{needsYou}</b>}
+        </button>
+        <button type="button" aria-current={view === "inbox"} onClick={() => setView("inbox")}>{I.mail}<span>Inbox</span></button>
+        <button type="button" aria-current={view === "browser"} onClick={() => setView("browser")}>
+          {I.globe}<span>Browser</span>{browsing && <i className={s.liveDot} aria-label="working" />}
+        </button>
+        <button type="button" aria-pressed={drawer === "wallet"} onClick={() => setDrawer("wallet")}>{I.walletSm}<span>Wallet</span></button>
+        <button type="button" aria-pressed={drawer === "avatar"} onClick={() => setDrawer("avatar")}><span className={s.tabAvatar}>{initial}</span><span>Me</span></button>
+      </nav>
 
       {drawer && <div className={s.scrim} onClick={() => setDrawer(undefined)} />}
       {drawer === "avatar" && <AvatarDrawer inbox={inbox} initial={initial} onClose={() => setDrawer(undefined)} refresh={refreshInbox} />}

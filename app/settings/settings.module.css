@@ -140,3 +140,18 @@
   .itemActions { margin-left: 41px; }
 }
 @media (prefers-reduced-motion: reduce) { .panel, .backdrop { animation: none; } }
+
+/* Phone: the four tabs share one row as a segmented control (text only), and fields use 16px text so iOS doesn't zoom. */
+@media (max-width: 700px) {
+  .tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: auto; max-width: none; margin: 0 14px 12px; }
+  .tab { justify-content: center; padding: 7px 4px; font-size: 13px; }
+  .tab svg { display: none; }
+  .form input, .form select, .form textarea { font-size: 16px; }
+  /* A bottom sheet like Avatar and Wallet. Nearly opaque: its blur sits inside the backdrop's, so it can't blur the page. */
+  .backdrop { padding: max(8px, env(safe-area-inset-top)) 0 0; align-items: flex-end; }
+  .panel {
+    width: 100%; border-radius: 26px 26px 0 0; background: rgba(246, 246, 250, .97);
+    padding-bottom: env(safe-area-inset-bottom); animation: sheet .28s cubic-bezier(.2, .8, .2, 1);
+  }
+}
+@keyframes sheet { from { transform: translateY(30%); opacity: .6; } }
