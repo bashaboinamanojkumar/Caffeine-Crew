@@ -11,6 +11,10 @@ services:
     build:
       context: .
       target: runner
+      args:
+        # Override to dodge a Docker Hub rate limit, for example
+        # NODE_IMAGE=public.ecr.aws/docker/library/node:24-alpine
+        NODE_IMAGE: ${NODE_IMAGE:-node:24-alpine}
     image: personal-agent-boilerplate:latest
     env_file:
       - .env
@@ -28,6 +32,8 @@ services:
     build:
       context: .
       target: cli
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:24-alpine}
     image: personal-agent-boilerplate-cli:latest
     profiles: ["cli"]
     env_file:

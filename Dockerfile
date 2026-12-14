@@ -12,7 +12,10 @@
 #
 # Everything here is airgapped by default: telemetry is off, and no build step phones home.
 
-FROM node:24-alpine AS base
+# `NODE_IMAGE` can be overridden to dodge a Docker Hub rate limit:
+#   NODE_IMAGE=public.ecr.aws/docker/library/node:24-alpine ./run.sh
+ARG NODE_IMAGE=node:24-alpine
+FROM ${NODE_IMAGE} AS base
 # Next.js telemetry off in the image, for every stage.
 ENV NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app

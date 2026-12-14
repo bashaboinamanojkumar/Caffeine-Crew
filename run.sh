@@ -20,6 +20,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# This is a bash script. Re-exec under bash when someone runs `sh run.sh`.
+if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
+
 PORT="${PORT:-3000}"
 # Load .env so PORT and the compose file agree with the app.
 if [ -f .env ]; then set -a; . ./.env; set +a; PORT="${PORT:-3000}"; fi
@@ -42,7 +45,15 @@ case "$cmd" in
   prod|"")
     ensure_env
     if have_docker; then
-      docker compose up -d --build
+      if ! docker compose up -d --build; then
+        echo
+        echo "The Docker build failed. A 429 from Docker Hub means the anonymous pull limit."
+        echo "Pick one of these:"
+        echo "  1. Authenticate:            docker login"
+        echo "  2. Use a mirror base image: NODE_IMAGE=public.ecr.aws/docker/library/node:24-alpine ./run.sh"
+        echo "  3. Wait a few minutes and retry, because the limit is per six hours."
+        exit 1
+      fi
       echo "App: $(url)   (stop: ./run.sh stop)"
     else
       echo "No Docker daemon. Falling back to ./run.sh local."

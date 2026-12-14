@@ -7,7 +7,7 @@
 
 services:
   app:
-    image: node:24-alpine
+    image: ${NODE_IMAGE:-node:24-alpine}
     working_dir: /app
     command: sh -c "npm install --no-audit --no-fund && npm run dev"
     env_file:
