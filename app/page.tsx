@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Viewer } from "./Viewer";
 import { SettingsButton } from "./Settings";
 import { Roi } from "./Roi";
+import { MessageDrawer } from "./MessageDrawer";
 import { GenUI } from "./chat/GenUI";
 import { StepGroup } from "./StepGroup";
 import { foldSteps } from "@/lib/chat-steps";
@@ -42,7 +43,12 @@ type Inbox = {
   activeConversationId?: string;
   feeds: Feeds;
 };
-type FeedMessage = { id: string; direction: "in" | "out"; from?: string; text: string; at: string; conversationId?: string; untrusted: boolean; mocked: boolean };
+type FeedMessage = {
+  id: string; direction: "in" | "out"; from?: string; to?: string; text: string; at: string; conversationId?: string; untrusted: boolean; mocked: boolean;
+  /** What the agent did about it (lib/message-view.ts). */
+  status: { kind: string; label: string; tone: "orange" | "blue" | "green" | "red" | "gray" };
+  canTrust: boolean;
+};
 type FeedRun = { id: string; title: string; status: string; steps: number; at: string; summary: string; conversationId?: string; viewerUrl?: string };
 type Feeds = { email: FeedMessage[]; sms: FeedMessage[]; phone: { id: string; from?: string; at: string; text: string; conversationId?: string }[]; browser: FeedRun[] };
 type Approval = { id: string; payee: string; amountUsd: number; reason: string; status: string; decidedBy?: string; limitUsd?: number };
@@ -94,6 +100,8 @@ export default function Home() {
   const [selected, setSelected] = useState<string | undefined>();
   const [tab, setTab] = useState<Channel["id"]>("email");
   const [drawer, setDrawer] = useState<"avatar" | "wallet" | undefined>();
+  const [openMessage, setOpenMessage] = useState<string>();
+  const closeMessage = useCallback(() => setOpenMessage(undefined), []);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -298,22 +306,23 @@ export default function Home() {
                   feed[tab].length === 0 ? (
                     <p className={s.hint}>{tab === "email" ? "No emails yet. Messages sent to the agent’s address will appear here." : "No texts yet. Texts sent to the agent’s number will appear here."}</p>
                   ) : feed[tab].map((m) => (
-                    <div key={m.id} className={`${s.item} ${m.untrusted ? s.ignored : ""} ${m.direction === "out" ? s.out : ""}`} aria-current={Boolean(m.conversationId) && m.conversationId === selected}
-                      role={m.conversationId ? "button" : undefined} tabIndex={m.conversationId ? 0 : undefined}
-                      onClick={() => m.conversationId && setSelected(m.conversationId)}
-                      onKeyDown={(e) => { if (e.key === "Enter" && m.conversationId) setSelected(m.conversationId); }}>
+                    // Every row opens the message drawer: the full message and what the agent did about it.
+                    <div key={m.id} className={`${s.item} ${m.status.kind === "ignored" ? s.ignored : ""} ${m.direction === "out" ? s.out : ""}`}
+                      aria-current={Boolean(m.conversationId) && m.conversationId === selected}
+                      role="button" tabIndex={0} aria-haspopup="dialog" aria-label={`${m.direction === "in" ? `From ${m.from ?? "unknown"}` : "Agent's reply"}, ${m.status.label}. Open message`}
+                      onClick={() => setOpenMessage(m.id)}
+                      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setOpenMessage(m.id); } }}>
                       <span className={`${s.tile} ${m.direction === "out" ? s.t_agent : m.untrusted ? s.t_off : s[`t_${tab}`]}`}>{m.direction === "out" ? I.spark : TAB_ICON[tab]}</span>
                       <div className={s.itemBody}>
                         <span className={s.itemTop}>
-                          <strong>{m.direction === "in" ? `From ${m.from ?? "unknown"}` : `Agent replied${m.from ? ` to ${m.from}` : ""}`}</strong>
+                          <strong>{m.direction === "in" ? `From ${m.from ?? "unknown"}` : `Agent replied${m.to ? ` to ${m.to}` : ""}`}</strong>
                           <time>{when(m.at)}</time>
                         </span>
                         <p>{m.text}</p>
-                        {(m.untrusted || m.mocked) && (
+                        {(m.direction === "in" || m.mocked) && (
                           <div className={s.itemActions}>
-                            {m.untrusted && <span className={`${s.pill} ${s.orange}`}>ignored: not in your contacts</span>}
-                            {m.mocked && <span className={`${s.pill} ${s.gray}`}>mock, not sent</span>}
-                            {m.untrusted && m.from && <button className={s.small} onClick={(e) => { e.stopPropagation(); void trust(tab === "sms" ? "photon" : "email", m.from!); }}>Trust sender</button>}
+                            <span className={`${s.pill} ${s[m.status.tone]}`}>{m.status.label}</span>
+                            {m.canTrust && m.from && <button className={s.small} onClick={(e) => { e.stopPropagation(); void trust(tab === "sms" ? "photon" : "email", m.from!); }}>Trust sender</button>}
                           </div>
                         )}
                       </div>
@@ -384,6 +393,13 @@ export default function Home() {
       {drawer && <div className={s.scrim} onClick={() => setDrawer(undefined)} />}
       {drawer === "avatar" && <AvatarDrawer inbox={inbox} initial={initial} onClose={() => setDrawer(undefined)} refresh={refreshInbox} />}
       {drawer === "wallet" && <WalletDrawer inbox={inbox} onClose={() => setDrawer(undefined)} refresh={refreshInbox} />}
+      {openMessage && (
+        <>
+          <div className={s.scrim} onClick={closeMessage} />
+          <MessageDrawer id={openMessage} onClose={closeMessage} onTrusted={refreshInbox}
+            onOpenConversation={(cid) => { setSelected(cid); setOpenMessage(undefined); }} />
+        </>
+      )}
     </main>
   );
 }

@@ -174,6 +174,10 @@ export type Message = {
   direction: "in" | "out";
   text: string;
   from?: string;
+  /** Outbound: who it went to. */
+  to?: string;
+  /** Email: the subject line (text still starts with it, for check_inbox). */
+  subject?: string;
   at: string;
   mocked?: boolean;
   conversationId?: string;

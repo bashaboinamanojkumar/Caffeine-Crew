@@ -9,6 +9,10 @@ import { viewerAspectRatio } from "./notte";
 import { secretProxyStatus } from "./secret-proxy";
 import { gymBase } from "./react-agent/tasks";
 import { voiceConfig } from "./voice";
+import { canTrust, handling, splitMessage, testWebhookSource, urlsIn, type HandlingContext } from "./message-view";
+import type { Message } from "./store";
+
+type DB = ReturnType<typeof read>;
 
 const LIVE = new Set(["running", "waiting_approval", "waiting_input"]);
 
@@ -107,9 +111,12 @@ export function feeds() {
         from: m.from,
         text: m.text.slice(0, 280),
         at: m.at,
+        to: m.to,
         conversationId: m.conversationId,
         untrusted: Boolean(m.untrusted),
         mocked: Boolean(m.mocked),
+        status: pill(db, m),
+        canTrust: canTrust(m),
       }));
   return {
     email: msgs("email"),
@@ -166,5 +173,70 @@ export function thread(conversationId: string) {
       paymentMethod: db.wallet.paymentMethods.find((m) => m.id === paymentMethodId)?.label,
     })),
     messages: db.messages.filter((m) => m.conversationId === conversationId).slice(-30),
+  };
+}
+
+// --- One message on the email or SMS channel, and what the agent did about it (app/MessageDrawer.tsx) ---
+
+const pill = (db: DB, m: Message) => {
+  const h = handling(m, followUp(db, m).ctx);
+  return { kind: h.kind, label: h.label, tone: h.tone };
+};
+
+/** The run, purchase and reply that followed a message in its conversation, up to the next message in. */
+function followUp(db: DB, m: Message): { ctx: HandlingContext; run?: DB["runs"][number] } {
+  if (m.direction !== "in" || !m.conversationId) return { ctx: {} };
+  const next = db.messages.find((x) => x.conversationId === m.conversationId && x.direction === "in" && x.at > m.at)?.at ?? "\uffff";
+  const after = (at: string) => at >= m.at && at < next;
+  const run = db.runs.find((r) => r.conversationId === m.conversationId && after(r.startedAt));
+  const purchase = db.purchases.find((p) => p.conversationId === m.conversationId && after(p.createdAt));
+  return {
+    run,
+    ctx: {
+      run: run && { status: run.status, stopped: run.stopped },
+      approvalPending: Boolean(run && db.approvals.some((a) => a.runId === run.id && a.status === "pending")),
+      purchaseStatus: purchase?.status,
+      replied: db.messages.some((x) => x.conversationId === m.conversationId && x.direction === "out" && after(x.at)),
+    },
+  };
+}
+
+/** Everything the message drawer shows. The body is the stored text: the page renders it as text, never HTML. */
+export function messageDetail(messageId: string) {
+  const db = read();
+  const m = db.messages.find((x) => x.id === messageId);
+  if (!m || (m.channel !== "email" && m.channel !== "photon")) return undefined;
+  const { ctx, run } = followUp(db, m);
+  const { subject, body } = splitMessage(m);
+  const conv = m.conversationId ? db.conversations.find((c) => c.id === m.conversationId) : undefined;
+  const agent = channels().find((c) => c.id === (m.channel === "email" ? "email" : "sms"))?.address;
+  const test = testWebhookSource(m);
+  return {
+    message: {
+      id: m.id,
+      channel: m.channel,
+      direction: m.direction,
+      from: m.direction === "in" ? m.from : agent,
+      to: m.direction === "in" ? agent : (m.to ?? conv?.from),
+      at: m.at,
+      subject,
+      body,
+      mocked: Boolean(m.mocked),
+      untrusted: Boolean(m.untrusted),
+    },
+    handling: handling(m, ctx),
+    test: Boolean(test),
+    canTrust: canTrust(m),
+    /** Links in the body. The page shows them as text, never as clickable links. */
+    links: urlsIn(body),
+    conversation: conv && { id: conv.id, title: conv.title },
+    run: run && {
+      id: run.id,
+      status: run.status,
+      steps: run.steps.length,
+      summary: (run.summary ?? run.error ?? "").slice(0, 300) || undefined,
+      viewerUrl: LIVE.has(run.status) ? run.viewerUrl : undefined,
+      hasTrace: Boolean(run.traceId),
+    },
   };
 }

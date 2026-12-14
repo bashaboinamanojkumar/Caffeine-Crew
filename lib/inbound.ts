@@ -55,6 +55,7 @@ function recordChannelMessage(m: Inbound, conversationId: string | undefined, un
     direction: "in",
     text: m.channel === "email" && m.subject ? `${m.subject}\n${m.text}` : m.text,
     from: m.from,
+    ...(m.channel === "email" ? { subject: m.subject ?? "" } : {}),
     at: now(),
     ...(conversationId ? { conversationId } : {}),
     ...(untrusted ? { untrusted: true } : {}),

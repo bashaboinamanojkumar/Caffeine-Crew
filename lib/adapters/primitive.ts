@@ -8,7 +8,7 @@ const API = "https://api.primitive.dev/v1";
 
 export async function sendEmail(subject: string, text: string, to = config.primitive.notifyTo, conversationId?: string): Promise<void> {
   const mocked = config.primitive.mock || !to || !config.primitive.from;
-  update((db) => void db.messages.push({ id: id("msg"), channel: "email", direction: "out", text: `${subject}\n${text}`, at: now(), mocked, conversationId }));
+  update((db) => void db.messages.push({ id: id("msg"), channel: "email", direction: "out", text: `${subject}\n${text}`, subject, ...(to ? { to } : {}), at: now(), mocked, conversationId }));
   if (mocked) {
     console.log(`[primitive:mock] to=${to || "(NOTIFY_EMAIL unset)"} ${subject}`);
     return;
