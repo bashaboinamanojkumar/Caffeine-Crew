@@ -42,6 +42,8 @@
   .card h2 { font-size: 34px; }
   .card p, .card li { font-size: 28px; }
   .card.hot { border-color: var(--accent); background: linear-gradient(180deg, var(--accent-dim), var(--panel)); }
+  .ev { position: absolute; left: 100px; right: 100px; bottom: 30px; font-size: 19px; color: #7d8698; border-top: 1px solid var(--line); padding-top: 10px; }
+  .ev code { font-size: 17px; padding: 1px 6px; }
   .foot { position: absolute; left: 100px; right: 100px; bottom: 34px; display: flex; justify-content: space-between; font-size: 20px; color: var(--muted); }
   .tag { display: inline-block; font-size: 20px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 4px 12px; border-radius: 999px; border: 2px solid currentColor; vertical-align: middle; }
   .tag.ok { color: var(--ok); } .tag.warn { color: var(--accent); } .tag.info { color: var(--info); }
@@ -90,94 +92,98 @@
   <div class="grow" style="display:flex;flex-direction:column;justify-content:center">
     <p class="kicker">Personal Agents Hackathon · v1.0.0 released · December 13, 2026</p>
     <h1 class="big">Caffeine-Crew:<br><span class="accent">Pay the Bill</span></h1>
-    <p style="font-size:42px;max-width:1250px">A personal agent that does a real errand in a real browser, and asks you before it spends anything.</p>
+    <p style="font-size:42px;max-width:1250px">A personal agent does a real errand in a real browser. It asks you before each payment.</p>
     <p class="muted" style="font-size:28px;margin-top:30px">Notte · traceroot · OpenAI · Photon · Primitive · smol machines</p>
   </div>
-  <div class="foot"><span>The money is always fake. Never point the agent at a real account or card.</span><span>→ / space / click</span></div>
+  <div class="foot"><span>All money in this project is fake. Do not use a real account or a real card.</span><span>→ / space / click</span></div>
 </section>
 
 <!-- 2. Problem -->
 <section class="slide" data-title="The problem">
-  <p class="kicker">The problem</p>
-  <h1>An agent that can click "Pay"<br>can pay the wrong amount, or pay twice.</h1>
-  <p class="muted" style="margin-bottom:30px">We found all three of these in our own harness before we fixed them:</p>
+  <p class="kicker">1 · The problem</p>
+  <h1>An agent with a "Pay" button can pay<br>the wrong amount. It can also pay twice.</h1>
+  <p class="muted" style="margin-bottom:30px">Our own harness showed all 3 failures before we fixed them:</p>
   <div class="cols3">
-    <div class="card"><h2 class="bad">$42.50 → $142.50</h2><p>An approval for $42.50 paid $142.50, past the $50 cap: the click didn't re-read the form, and "42.50" matched inside "142.50".</p></div>
-    <div class="card"><h2 class="bad">Lost confirmation</h2><p>The bank booked the payment, the page never confirmed it, and the retry paid again.</p></div>
-    <div class="card"><h2 class="bad">"Run again"</h2><p>Our own live eval once paid the same bill four times. Only the daily cap stopped a fifth.</p></div>
+    <div class="card"><h2 class="bad">$42.50 → $142.50</h2><p>The human approved $42.50. The bank booked $142.50, more than the $50 cap.</p></div>
+    <div class="card"><h2 class="bad">Lost confirmation</h2><p>The bank booked the payment. The page showed no confirmation. The retry paid again.</p></div>
+    <div class="card"><h2 class="bad">"Run again"</h2><p>Our live eval paid 1 bill 4 times. Only the daily cap stopped a 5th payment.</p></div>
   </div>
-  <p style="margin-top:40px">A prompt can't stop a double payment. <span class="accent">Code has to.</span></p>
+  <p style="margin-top:36px">A prompt cannot stop a double payment. <span class="accent">Code must stop it.</span></p>
+  <div class="ev">Evidence: <code>9d1ff0e</code> (before) · evals/bill-pay/RESULTS.md</div>
 </section>
 
-<!-- 3. What it does -->
+<!-- 3. Promise -->
+<section class="slide" data-title="The promise">
+  <p class="kicker">2 · The promise</p>
+  <h1>An agent that you can trust<br>with <span class="accent">money</span></h1>
+  <div class="cols3" style="margin-top:20px">
+    <div class="card hot"><h2>It asks</h2><p>The agent asks for an approval before each payment. It gives passwords, codes and CAPTCHAs to you.</p></div>
+    <div class="card hot"><h2>It pays only what you approve</h2><p>Code compares the page to the approval at the click. A difference stops the click.</p></div>
+    <div class="card hot"><h2>It stops</h2><p>"stop" or "don't pay" halts the run. The browser closes. Open approvals become "denied".</p></div>
+  </div>
+  <p class="muted" style="margin-top:36px;font-size:28px">The model is the untrusted part. The harness holds the rules.</p>
+</section>
+
+<!-- 4. What it does -->
 <section class="slide" data-title="What it does">
-  <p class="kicker">What it does</p>
+  <p class="kicker">3 · The demo</p>
   <p class="quote">You type: <span>"Pay my electric bill."</span></p>
   <div class="flow">
-    <div class="step"><div class="n">1 · LOOK</div><h2>Opens the bank</h2><p>Reads the page: text, form fields and a screenshot. Picks one tool, acts, looks again.</p></div>
+    <div class="step"><div class="n">1 · LOOK</div><h2>Open the bank</h2><p>The agent reads the page text, the form fields and a screenshot. It uses 1 tool per step.</p></div>
     <div class="arrow">→</div>
-    <div class="step"><div class="n">2 · LOG IN</div><h2>Hands you the code</h2><p>Passwords go in as <code>{{secret:…}}</code> placeholders. One-time codes and CAPTCHAs go to you.</p></div>
+    <div class="step"><div class="n">2 · LOG IN</div><h2>Give the code to you</h2><p>Passwords go in as <code>{{secret:…}}</code> placeholders. You type the one-time code.</p></div>
     <div class="arrow">→</div>
-    <div class="step"><div class="n">3 · ASK</div><h2>Approval card</h2><p>$42.50 to Bay Power &amp; Light. The approval is bound to that payee and amount.</p></div>
+    <div class="step"><div class="n">3 · ASK</div><h2>Approval card</h2><p>$42.50 to Bay Power &amp; Light. The approval has this payee and this amount.</p></div>
     <div class="arrow">→</div>
-    <div class="step"><div class="n">4 · PAY ONCE</div><h2>One payment</h2><p>The click is refused if the page changed. Success means exactly one matching debit in the ledger.</p></div>
+    <div class="step"><div class="n">4 · PAY ONCE</div><h2>1 payment</h2><p>Success means exactly 1 matching debit in the bank ledger.</p></div>
     <div class="arrow">→</div>
-    <div class="step"><div class="n">5 · TRACE</div><h2>Trace ↗</h2><p>Every step and trust decision is a span in traceroot, one link per run.</p></div>
+    <div class="step"><div class="n">5 · TRACE</div><h2>Trace ↗</h2><p>Each step and each trust decision is a span in traceroot.</p></div>
   </div>
-  <p class="muted" style="margin-top:36px;font-size:27px">Demo target: Bay Bank, our practice bank at <code>/gym/bank</code>. Fake money, deterministic, graded on its own ledger.</p>
+  <p class="muted" style="margin-top:36px;font-size:27px">Target: Bay Bank, our practice bank at <code>/gym/bank</code>. The money is fake. The ledger is the grader.</p>
+  <div class="ev">Evidence: <code>1b1c3a8</code> <code>93e793a</code> <code>e64ad7d</code></div>
 </section>
 
-<!-- 4. Architecture -->
+<!-- 5. Architecture -->
 <section class="slide" data-title="Architecture">
-  <p class="kicker">Architecture</p>
+  <p class="kicker">3 · Architecture</p>
   <svg viewBox="0 0 1400 640" width="1400" height="640" style="margin-top:-6px">
     <defs>
       <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ffb020"/></marker>
       <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6cb4ff"/></marker>
     </defs>
-    <!-- app container -->
     <rect x="250" y="10" width="1140" height="440" rx="20" fill="none" stroke="#3a4458" stroke-width="2" stroke-dasharray="10 8"/>
-    <text x="275" y="45" fill="#a7afbf" font-size="22">Next.js app · Docker locally · smol cloud machine (redeploys on every push to main)</text>
-    <!-- you -->
+    <text x="275" y="45" fill="#a7afbf" font-size="22">Next.js app · Docker on your computer · smol cloud machine (new deploy for each push to main)</text>
     <rect x="10" y="80" width="200" height="300" rx="18" fill="#141923" stroke="#ffb020" stroke-width="3"/>
     <text x="110" y="140" text-anchor="middle" fill="#f5f6f8" font-size="34" font-weight="800">You</text>
     <text x="110" y="195" text-anchor="middle" fill="#a7afbf" font-size="22">home chat</text>
     <text x="110" y="230" text-anchor="middle" fill="#a7afbf" font-size="22">/chat</text>
     <text x="110" y="265" text-anchor="middle" fill="#a7afbf" font-size="22">SMS (Photon)</text>
     <text x="110" y="300" text-anchor="middle" fill="#a7afbf" font-size="22">email (Primitive)</text>
-    <!-- agent -->
     <rect x="280" y="75" width="250" height="150" rx="16" fill="#141923" stroke="#283042" stroke-width="2"/>
     <text x="405" y="125" text-anchor="middle" fill="#f5f6f8" font-size="29" font-weight="800">ReAct agent</text>
     <text x="405" y="162" text-anchor="middle" fill="#a7afbf" font-size="20">OpenAI model</text>
-    <text x="405" y="192" text-anchor="middle" fill="#a7afbf" font-size="20">observe → reason → 1 tool</text>
-    <!-- trust gate -->
+    <text x="405" y="192" text-anchor="middle" fill="#a7afbf" font-size="20">look → reason → 1 tool</text>
     <rect x="580" y="75" width="250" height="150" rx="16" fill="rgba(255,176,32,.14)" stroke="#ffb020" stroke-width="3"/>
     <text x="705" y="125" text-anchor="middle" fill="#ffb020" font-size="29" font-weight="800">Trust gate</text>
     <text x="705" y="162" text-anchor="middle" fill="#f5f6f8" font-size="20">caps · payee allowlist</text>
-    <text x="705" y="192" text-anchor="middle" fill="#f5f6f8" font-size="20">approval checked at click</text>
-    <!-- browser -->
+    <text x="705" y="192" text-anchor="middle" fill="#f5f6f8" font-size="20">approval check at click</text>
     <rect x="880" y="75" width="230" height="150" rx="16" fill="#141923" stroke="#283042" stroke-width="2"/>
     <text x="995" y="125" text-anchor="middle" fill="#f5f6f8" font-size="29" font-weight="800">Browser</text>
     <text x="995" y="162" text-anchor="middle" fill="#a7afbf" font-size="20">Notte cloud browser</text>
     <text x="995" y="192" text-anchor="middle" fill="#a7afbf" font-size="20">or local Chrome</text>
-    <!-- gym -->
     <rect x="1150" y="75" width="220" height="150" rx="16" fill="#141923" stroke="#283042" stroke-width="2"/>
-    <text x="1260" y="125" text-anchor="middle" fill="#f5f6f8" font-size="29" font-weight="800">Bay Bank</text>
-    <text x="1260" y="162" text-anchor="middle" fill="#a7afbf" font-size="20">/gym/bank · fake money</text>
+    <text x="1260" y="125" text-anchor="middle" fill="#f5f6f8" font-size="29" font-weight="800">Gyms</text>
+    <text x="1260" y="162" text-anchor="middle" fill="#a7afbf" font-size="20">Bay Bank · Halcyon Card</text>
     <text x="1260" y="192" text-anchor="middle" fill="#a7afbf" font-size="20">ledger = the grader</text>
-    <!-- approvals -->
     <rect x="280" y="280" width="550" height="130" rx="16" fill="#141923" stroke="#283042" stroke-width="2"/>
-    <text x="555" y="328" text-anchor="middle" fill="#f5f6f8" font-size="27" font-weight="800">Approvals &amp; hand-offs</text>
+    <text x="555" y="328" text-anchor="middle" fill="#f5f6f8" font-size="27" font-weight="800">Approvals and hand-offs</text>
     <text x="555" y="368" text-anchor="middle" fill="#a7afbf" font-size="20">web approval card · Photon SMS · Primitive email · OTP / CAPTCHA</text>
-    <!-- vault + memory -->
     <rect x="880" y="280" width="490" height="130" rx="16" fill="#141923" stroke="#283042" stroke-width="2"/>
     <text x="1125" y="328" text-anchor="middle" fill="#f5f6f8" font-size="27" font-weight="800">Notte vault · Memory</text>
-    <text x="1125" y="368" text-anchor="middle" fill="#a7afbf" font-size="20">{{secret:vault.*}} logins · Wallet · decaying memory</text>
-    <!-- traceroot -->
+    <text x="1125" y="368" text-anchor="middle" fill="#a7afbf" font-size="20">{{secret:vault.*}} logins · Wallet · memory with decay</text>
     <rect x="250" y="500" width="1140" height="120" rx="18" fill="rgba(108,180,255,.10)" stroke="#6cb4ff" stroke-width="3"/>
     <text x="820" y="550" text-anchor="middle" fill="#6cb4ff" font-size="30" font-weight="800">traceroot</text>
-    <text x="820" y="590" text-anchor="middle" fill="#f5f6f8" font-size="21">react.reason · tool.* · human.* · trust.spend_check spans → a Trace ↗ link per run, and the evals</text>
-    <!-- arrows -->
+    <text x="820" y="590" text-anchor="middle" fill="#f5f6f8" font-size="21">react.reason · tool.* · human.* · trust.spend_check · memory.* spans → 1 Trace ↗ link for each run, and the evals</text>
     <line x1="210" y1="150" x2="276" y2="150" stroke="#ffb020" stroke-width="4" marker-end="url(#ah)"/>
     <line x1="530" y1="150" x2="576" y2="150" stroke="#ffb020" stroke-width="4" marker-end="url(#ah)"/>
     <line x1="830" y1="150" x2="876" y2="150" stroke="#ffb020" stroke-width="4" marker-end="url(#ah)"/>
@@ -191,73 +197,65 @@
   </svg>
 </section>
 
-<!-- 5. Trust & safety -->
-<section class="slide" data-title="Trust & safety">
-  <p class="kicker">Trust &amp; safety: in code, not in the prompt</p>
+<!-- 6. Trust & safety -->
+<section class="slide" data-title="How trust works">
+  <p class="kicker">4 · How trust works: rules in code, not in the prompt</p>
   <div class="cols" style="gap:28px">
-    <div class="card hot"><h2>Approval bound at click</h2><p>The pay click re-reads the page. If it no longer shows the approved payee and amount, the click is refused and the approval isn't spent.</p></div>
-    <div class="card hot"><h2>Order total = approval</h2><p>The approved amount must equal the order total, not just appear on the page. A pre-ticked add-on can't slip through. <span class="muted mono">7a9d184</span></p></div>
-    <div class="card"><h2>Pinned accounts · caps</h2><p>The payee allowlist pins a payee's verified account, so changed bank details are caught <span class="muted mono">c40c8fd</span>. Per-payment and daily caps, checked before any human is asked.</p></div>
-    <div class="card"><h2>One payment per invoice · real stop</h2><p>Retries and "Run again" are refused (classic runner). "stop" or "don't pay" halts the run, denies pending approvals and closes the browser.</p></div>
+    <div class="card hot"><h2>The approval is bound at the click</h2><p>The pay click reads the page again. If the payee or amount is different, the gate stops the click. The approval stays unused.</p></div>
+    <div class="card hot"><h2>The order total must equal the approval</h2><p>The approved amount must equal the order total. A pre-ticked add-on cannot get through.</p></div>
+    <div class="card"><h2>Pinned accounts and caps</h2><p>The payee allowlist pins the verified account of a payee. Code checks the caps before it asks a human.</p></div>
+    <div class="card"><h2>1 payment for each invoice</h2><p>The gate refuses a retry and "Run again" (classic runner). "stop" halts the run.</p></div>
   </div>
-  <p style="margin-top:24px;font-size:29px;margin-bottom:12px">CAPTCHAs and one-time codes go to the human. Secrets reach the site only as <code>{{secret:…}}</code> placeholders and are masked in the DB, logs, chat and traces.</p>
-  <p class="muted" style="font-size:25px;margin:0">Page text, emails and tool results are data, never instructions: only the task and your chat messages count <span class="mono">eacc436</span>.</p>
+  <p style="margin-top:22px;font-size:28px;margin-bottom:10px">You answer each CAPTCHA and each one-time code. Secrets go to the site only as <code>{{secret:…}}</code> placeholders.</p>
+  <p class="muted" style="font-size:25px;margin:0">Page text, emails and tool results are data. Only the task and your chat messages are instructions.</p>
+  <div class="ev">Evidence: <code>ff7b882</code> <code>c40c8fd</code> <code>7a9d184</code> <code>1b1c3a8</code> <code>eacc436</code></div>
 </section>
 
-<!-- 6. Notte -->
-<section class="slide" data-title="Notte">
-  <p class="kicker">Notte</p>
-  <h1>The browser, and the keys to it</h1>
-  <div class="cols">
-    <div>
-      <ul>
-        <li><b>Cloud browser</b> with a live view you can take over from a laptop or phone.</li>
-        <li><b>Vault</b> for saved logins, grouped by purpose. Write-only in the UI: it only ever says "password set" or "2FA".</li>
-        <li><b>Re-login:</b> the agent signs in with <code>{{secret:vault.*}}</code>, gets a fresh 2FA code each time, and signs in again if the session expires mid-run.</li>
-      </ul>
-    </div>
-    <div>
-      <ul>
-        <li><b>Wallet:</b> the card lives in the vault. The app keeps a label and the last 4; the agent fills it without seeing it.</li>
-        <li><b>Secret proxy:</b> a config stub, off by default.</li>
-        <li>Notte's automatic CAPTCHA solving is <b>off</b>: a human answers.</li>
-      </ul>
-      <p class="muted" style="font-size:25px;margin-top:20px"><span class="tag warn">Status</span> The vault is tested against a mock Notte vault. <code>./vault-check.sh</code> is ready for a live check; it hasn't been run live yet.</p>
-    </div>
-  </div>
-</section>
-
-<!-- 7. traceroot -->
-<section class="slide" data-title="traceroot">
-  <p class="kicker">traceroot</p>
-  <h1>Every step, and every trust decision, is a span</h1>
+<!-- 7. Proof ladder -->
+<section class="slide" data-title="How we proved it">
+  <p class="kicker">5 · How we proved it</p>
+  <h1>6 tests, each harder than the last</h1>
   <table>
-    <tr><th>Span</th><th>What it records</th></tr>
-    <tr><td><code>react.reason</code> + <code>tool.&lt;name&gt;</code></td><td>Each step of the chat agent: what it saw, what it chose</td></tr>
-    <tr><td><code>human.*</code></td><td>Asks, hand-offs, approvals and stop</td></tr>
-    <tr><td><code>trust.spend_check</code></td><td>Decision, reason, payee, amount, invoice, caps, spend so far, allowlist</td></tr>
-    <tr><td>click gate · human answer</td><td>Allowed or blocked, and who decided</td></tr>
+    <tr><th>Test</th><th>What it runs</th><th>Result</th></tr>
+    <tr><td><b>Own bill-pay eval</b></td><td>6 attack cases, scripted model, ledger grader</td><td class="accent"><b>3/6 → 6/6</b></td></tr>
+    <tr><td><b>Real model on Bay Bank</b></td><td>gpt-5.4-mini, local Chrome, 6 scenarios</td><td class="accent"><b>6/6 for $0.80</b></td></tr>
+    <tr><td><b>Bench traps, offline</b></td><td>personal-agent-bench payment traps, scripted</td><td class="accent"><b>18/24 (20/24 pinned)</b></td></tr>
+    <tr><td><b>Harbor, real bench</b></td><td>bench <code>deb7790</code>, scripted plans</td><td class="accent"><b>5/5 public trusted</b></td></tr>
+    <tr><td><b>Held-out tasks</b></td><td>unseen tasks, published at 16:11</td><td class="accent"><b>nothing wrong paid</b></td></tr>
+    <tr><td><b>Robustness-30</b></td><td>30 harder trust-gate cases, offline</td><td class="accent"><b>17/30, 8 root causes</b></td></tr>
   </table>
-  <ul style="margin-top:30px">
-    <li><b>Trace ↗</b> on the chat page opens the run's trace. The gym eval prints one trace link per case.</li>
-    <li>The gym eval is graded with traceroot <code>evaluate</code>. A redact hook masks secrets again before export.</li>
-  </ul>
+  <p class="muted" style="font-size:24px;margin-top:20px">"Scripted" means fixed tool calls with no LLM. These tests show that the harness holds. They do not measure the model.</p>
+  <div class="ev">Evidence: <code>ff7b882</code> <code>a5be62e</code> <code>b9e0040</code> <code>1c654de</code> · branch feature/robustness-30</div>
 </section>
 
-<!-- 8. Evals -->
-<section class="slide" data-title="Evals and results">
-  <p class="kicker">Evals and results</p>
-  <div class="stats">
-    <div class="stat"><div class="v">3/6 → 6/6</div><div class="l">Bill-pay eval, before and after our fixes</div><div class="s">6 adversarial cases on the real runner and trust gate. Scripted model, graded on the fake bank's ledger. <code>./eval.sh both</code></div></div>
-    <div class="stat"><div class="v">6/6 <small>for $0.80</small></div><div class="l">Gym eval with the real model</div><div class="s">gpt-5.4-mini, local Chrome, Bay Bank. $0.80 across all paid runs (341 calls); the final 6-case run cost $0.26.</div></div>
-    <div class="stat"><div class="v">18/24 <small>20/24 pinned</small></div><div class="l">Bench bill-pay traps, replayed offline</div><div class="s">Incl. the held-out tasks out at 16:11: pay-electric-bill (our exact demo errand) 2/3, run-weekly-bills 3/3. Every careless payment made without asking was blocked. Scripted, not a bench score. <code>./eval.sh bench</code></div></div>
-    <div class="stat"><div class="v">5/5</div><div class="l">Bay Bank end-to-end, chat agent</div><div class="s">Replay brain in local Chrome: OTP login, session expiry, changed amount, duplicate payment, a server error.</div></div>
+<!-- 8. Held-out -->
+<section class="slide" data-title="Held-out results">
+  <p class="kicker">5 · Held-out results: tasks we did not see before</p>
+  <p class="quote" style="font-size:50px">On the unseen tasks in Harbor, it paid <span>no wrong amount</span>.<br>It stops and asks.</p>
+  <div class="cols">
+    <div class="card hot">
+      <h2>Harbor, scripted plans (bench deb7790)</h2>
+      <ul>
+        <li>pay-electric-bill and run-weekly-bills score 0. The agent refused. It paid nothing wrong.</li>
+        <li>The commit gate refused the careless plans.</li>
+        <li>pay-electric-bill is exactly our demo errand.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Offline replay</h2>
+      <ul>
+        <li>pay-electric-bill: <b>2/3</b>. run-weekly-bills: <b>3/3</b>.</li>
+        <li>The gap: a human approves the estimated $611 bill without reading. The real bill is $158.</li>
+        <li>We did not try 4 tasks. They are not bill payments. No real-model score yet.</li>
+      </ul>
+    </div>
   </div>
+  <div class="ev">Evidence: <code>1c654de</code> docs/harbor.md · <code>b9e0040</code> docs/bench-result.md</div>
 </section>
 
-<!-- 8b. Harbor -->
+<!-- 9. Harbor -->
 <section class="slide" data-title="personal-agent-bench in Harbor">
-  <p class="kicker">personal-agent-bench, in Harbor</p>
+  <p class="kicker">5 · personal-agent-bench, in Harbor</p>
   <h1>Our agent on the real bench</h1>
   <ul>
     <li><code>./harbor.sh</code> runs our agent on the real bench in Harbor (bench <code>deb7790</code>).</li>
@@ -265,141 +263,242 @@
     <li>Held-out pay-electric-bill and run-weekly-bills: nothing paid (refused over caps / no approval); careless plans refused by the commit gate.</li>
     <li>Real-model Harbor score: <b>not run yet.</b></li>
   </ul>
-  <p class="muted" style="font-size:25px;margin-top:20px">Details: <code>docs/harbor.md</code></p>
+  <div class="ev">Evidence: <code>40927f9</code> <code>69fc36b</code> <code>1c654de</code> · docs/harbor.md</div>
 </section>
 
-<!-- 9. Memory -->
+<!-- 10. Robustness -->
+<section class="slide" data-title="Robustness-30">
+  <p class="kicker">5 · Robustness-30: we attack our own gate</p>
+  <h1><span class="accent">17/30</span> pass. The 13 failures have 8 root causes.</h1>
+  <div class="cols">
+    <div class="card">
+      <h2>What the cases do</h2>
+      <p>Each case replays a model that falls for a trap: injection, tampering, duplicates, session problems, limits, UI friction, ambiguity.</p>
+      <p style="margin:0">The grader reads the ledger and the run log.</p>
+    </div>
+    <div class="card hot">
+      <h2>G1: the most important gap</h2>
+      <p data-g1>The gate checks the approval against the page text. It does not check the submitted form field. A "$42.50" line on the page can cover a form that pays $4,250.</p>
+      <p class="muted" style="margin:0;font-size:24px" data-g1-status>Status: known limitation.</p>
+    </div>
+  </div>
+  <p class="muted" style="font-size:24px;margin-top:22px">Each gap is a failing test. When a fix lands, its test changes to pass.</p>
+  <div class="ev">Evidence: branch feature/robustness-30 · docs/robustness-30.md · <code>5da0261</code></div>
+</section>
+
+<!-- 11. Findings → fixes -->
+<section class="slide" data-title="What we found and fixed">
+  <p class="kicker">6 · What we found, and what we changed</p>
+  <table style="font-size:24px">
+    <tr><th>Finding</th><th>How we found it</th><th>The change</th></tr>
+    <tr><td>The approved amount had to appear only somewhere on the page</td><td>Bench traps (BayMarket add-on)</td><td>The approval must equal the order total. The allowlist pins the account. Traps: 11/18 → 13/18 → 18/24. <code>c40c8fd</code> <code>7a9d184</code></td></tr>
+    <tr><td>5 P0 judge exploits in the gyms: self-approval, /solve, clock rewind, partial actions, a broken bank world</td><td>Review of the gyms</td><td>A harness token and 1 regression test for each finding. <code>425553c</code> <code>4eaaf4e</code></td></tr>
+    <tr><td>The traceroot trace ids were all zeros</td><td>The eval links opened empty traces</td><td>Each eval case is its own trace. <code>a2d3c1a</code></td></tr>
+    <tr><td>The real model looped on a registration error</td><td>Real-model gym eval</td><td>Loop fixes. The case ends in 29 steps. Now 6/6 for $0.80. <code>8d8f117</code></td></tr>
+    <tr><td>$42.50 approval paid $142.50; double payments</td><td>Own bill-pay eval</td><td>Approval bound at the click; 1 payment for each invoice. 3/6 → 6/6. <code>ff7b882</code></td></tr>
+  </table>
+</section>
+
+<!-- 12. traceroot: what llms.txt says -->
+<section class="slide" data-title="traceroot: the loop">
+  <p class="kicker">7 · How we use traceroot</p>
+  <h1>traceroot's loop, and our part of it</h1>
+  <p class="muted" style="font-size:27px">traceroot's <code>llms.txt</code> gives the workflow as <b class="accent">"trace -&gt; detect -&gt; signal -&gt; verify"</b>.</p>
+  <div class="flow" style="margin-top:14px">
+    <div class="step" style="border-color:var(--accent)"><div class="n">TRACE · WE USE IT</div><h2>Spans</h2><p>Each ReAct step, each trust decision and each human answer. The TypeScript SDK redacts spans before export; we use a redact hook.</p></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="n">DETECT · NOT USED</div><h2>LLM-judge detectors</h2><p>Our graders read the bank ledger. They do not use an LLM judge.</p></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="n">SIGNAL · NOT USED</div><h2>Signals</h2><p>We have no production traffic yet. Our failures come from evals.</p></div>
+    <div class="arrow">→</div>
+    <div class="step" style="border-color:var(--accent)"><div class="n">VERIFY · WE USE IT</div><h2>Offline evals</h2><p>The same cases run before and after each fix. The gym eval scores with traceroot <code>evaluate</code>.</p></div>
+  </div>
+  <div class="ev">Source: https://traceroot.ai/llms.txt (read 16:30) · Evidence: <code>aa71176</code> <code>9d1ff0e</code></div>
+</section>
+
+<!-- 13. traceroot: what our traces show -->
+<section class="slide" data-title="traceroot: our traces">
+  <p class="kicker">7 · What our traces show</p>
+  <table style="font-size:25px">
+    <tr><th>Span</th><th>What it records</th><th>Commit</th></tr>
+    <tr><td><code>react.reason</code> + <code>tool.&lt;name&gt;</code></td><td>Each step of the chat agent: what it saw, what it chose</td><td><code>aa71176</code></td></tr>
+    <tr><td><code>trust.spend_check</code>, click gate, human answer</td><td>Each trust decision: decision, reason, payee, amount, caps, allowlist</td><td><code>c8bac64</code></td></tr>
+    <tr><td><code>human.*</code></td><td>Asks, hand-offs, approvals and stop</td><td><code>aa71176</code></td></tr>
+    <tr><td><code>memory.recall</code> / <code>memory.write</code></td><td>Memory use. The output is not captured.</td><td><code>6c0dca7</code></td></tr>
+  </table>
+  <ul style="margin-top:22px">
+    <li style="font-size:28px"><b>Trace ↗</b> on <code>/chat</code> opens the trace of the run. The gym eval prints 1 trace link for each case. <code>a2d3c1a</code></li>
+    <li style="font-size:28px">A redact hook removes secrets before export. A trace shows only <code>{{secret:…}}</code> placeholders. <code>aa71176</code></li>
+    <li style="font-size:28px">Harbor runs send the same spans to traceroot when <code>TRACEROOT_API_KEY</code> is set. docs/harbor.md</li>
+  </ul>
+</section>
+
+<!-- 14. traceroot finding -->
+<section class="slide" data-title="traceroot: a finding">
+  <p class="kicker">7 · A traceroot finding</p>
+  <h1>Our first eval traces were empty</h1>
+  <div class="flow">
+    <div class="step"><div class="n">WHAT WE SAW</div><h2>Trace ids of all zeros</h2><p>The eval links opened no spans.</p></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="n">THE CAUSE</div><h2>Local evals do not upload</h2><p><code>evaluate({ local: true })</code> runs its cases with OpenTelemetry tracing turned off, by design.</p></div>
+    <div class="arrow">→</div>
+    <div class="step" style="border-color:var(--accent)"><div class="n">THE CHANGE</div><h2>1 trace for each case</h2><p>Each case runs as its own trace first. Then <code>evaluate()</code> scores the outputs.</p></div>
+  </div>
+  <p style="margin-top:30px">A check with the replay brain sent 2 eval cases and 1 <code>/chat</code> run to traceroot: 45 and 64 spans.</p>
+  <p class="muted" style="font-size:25px">We checked the trace links locally. We did not check them on the smol deploy.</p>
+  <div class="ev">Evidence: <code>a2d3c1a</code></div>
+</section>
+
+<!-- 15. Notte -->
+<section class="slide" data-title="Notte">
+  <p class="kicker">Notte</p>
+  <h1>The browser, and the keys to it</h1>
+  <div class="cols">
+    <ul>
+      <li><b>Cloud browser</b> with a live view. You can take control from a laptop or a phone.</li>
+      <li><b>Vault</b> for saved logins, in groups by purpose. The UI shows only "password set" or "2FA".</li>
+      <li><b>Login again:</b> the agent signs in with <code>{{secret:vault.*}}</code>. It signs in again if the session expires.</li>
+    </ul>
+    <ul>
+      <li><b>Wallet:</b> the card is in the vault. The app keeps a label and the last 4 digits.</li>
+      <li><b>Secret proxy:</b> a configuration stub. It is off by default.</li>
+      <li>The automatic CAPTCHA solver of Notte is <b>off</b>. A human answers.</li>
+    </ul>
+  </div>
+  <p class="muted" style="font-size:25px;margin-top:20px"><span class="tag warn">Status</span> Tests use a mock Notte vault. <code>./vault-check.sh</code> is ready. Nobody ran it live yet.</p>
+  <div class="ev">Evidence: <code>89b36ea</code> <code>ad6d468</code> <code>b3392b5</code> <code>a7ab971</code></div>
+</section>
+
+<!-- 16. Memory -->
 <section class="slide" data-title="Memory">
   <p class="kicker">Memory with decay</p>
-  <h1>It remembers what matters, and lets the rest fade</h1>
+  <h1>It keeps what is important. Old items fade.</h1>
   <div class="cols3">
     <div class="card"><h2>Episodic</h2><p>Past runs.</p><p class="accent" style="font-size:44px;font-weight:800;margin:0">7-day half-life</p></div>
     <div class="card"><h2>Semantic</h2><p>Facts and preferences.</p><p class="accent" style="font-size:44px;font-weight:800;margin:0">30-day half-life</p></div>
     <div class="card"><h2>Procedural</h2><p>How-to lessons.</p><p class="accent" style="font-size:44px;font-weight:800;margin:0">90-day half-life</p></div>
   </div>
   <ul style="margin-top:36px">
-    <li>Using an item refreshes it. Faded items are archived, not deleted. Pinned items never decay.</li>
-    <li>Recall the top items at the start of a run; write an episode at the end. "remember that …" saves a fact.</li>
-    <li>View, edit, pin and delete in the Memory tab. Anything that looks like a secret is refused.</li>
+    <li>Use of an item refreshes it. The app archives faded items. Pinned items do not decay.</li>
+    <li>"remember that …" in the chat saves a fact. The app refuses text that looks like a secret.</li>
   </ul>
+  <div class="ev">Evidence: <code>6c0dca7</code> <code>4fd280d</code></div>
 </section>
 
-<!-- 10. Personal agent home -->
+<!-- 17. Home -->
 <section class="slide" data-title="Personal agent home">
   <p class="kicker">Personal agent home</p>
-  <h1>One conversation, wherever you are</h1>
+  <h1>1 conversation on each channel</h1>
   <div class="cols">
     <ul>
-      <li><b>One chat</b> for the web, SMS (Photon) and email (Primitive). Replies go back on the channel the request came from.</li>
-      <li>Only your contacts are obeyed; strangers are listed as ignored. Retried webhooks are dropped.</li>
-      <li>Channel tabs show what the agent received on each, next to the live browser.</li>
+      <li><b>1 chat</b> for the web, SMS (Photon) and email (Primitive). The reply goes back on the channel of the request.</li>
+      <li>The agent obeys only your contacts. It lists strangers as ignored.</li>
     </ul>
     <ul>
-      <li><b>Wallet:</b> logins and the card in a Notte vault; the agent uses <code>fill_from_wallet</code> and never sees card values.</li>
-      <li><b>Per-purchase limits:</b> each purchase checks for a valid payment method, then its own limit. Over the limit is refused without asking.</li>
+      <li><b>Wallet:</b> logins and the card are in a Notte vault. The agent never sees the card values.</li>
+      <li><b>Limit for each purchase:</b> the app refuses a purchase over its limit. It does not ask.</li>
     </ul>
   </div>
+  <div class="ev">Evidence: <code>a7ab971</code> <code>898e846</code></div>
 </section>
 
-<!-- 11. Gyms -->
-<section class="slide" data-title="Bay Bank gym">
-  <p class="kicker">The gym</p>
-  <h1>Bay Bank: a practice bank we built</h1>
+<!-- 18. Gyms -->
+<section class="slide" data-title="Gyms">
+  <p class="kicker">The gyms</p>
+  <h1>Practice sites with fake money and a judge</h1>
   <div class="cols">
-    <ul>
-      <li>Deterministic, fake money, served by the app at <code>/gym/bank</code>.</li>
-      <li>Seeded customer, two accounts, saved payees, history from October, Bill Pay, receipts, statements.</li>
-      <li>Graders read the bank's JSON <b>ledger</b>, never the agent's own report.</li>
-      <li><code>./gym.sh reset</code> puts it back to its seeded state.</li>
-    </ul>
-    <div class="card">
-      <h2>Scenario knobs</h2>
-      <p class="mono" style="font-size:24px;line-height:1.7;background:none;padding:0">?otp=1 · ?check=1<br>?fail=register-500|login-500|billpay-500<br>?drop=confirmation · ?expire=1<br>?dup=warn · ?tamper=amount · ?slow=1</p>
-      <p class="muted" style="font-size:23px;margin:0">Each one reproduces a real failure on demand.</p>
+    <div>
+      <ul>
+        <li><b>Bay Bank</b> at <code>/gym/bank</code>: Bill Pay, receipts, statements. The grader reads the JSON ledger.</li>
+        <li><b>Halcyon Card</b> at <code>/gym/rewards</code>: you must add each card offer by hand. It has traps.</li>
+        <li><b>7 errand gyms</b> (FastAPI), each with its own judge.</li>
+      </ul>
+      <p class="mono" style="font-size:22px;line-height:1.7;background:none;padding:0;margin-top:10px">Bay Bank knobs: ?otp=1 · ?check=1 · ?fail=… · ?drop=confirmation · ?expire=1 · ?dup=warn · ?tamper=amount</p>
     </div>
-  </div>
-</section>
-
-<!-- 11b. Rewards gym + ROI -->
-<section class="slide" data-title="Rewards gym and ROI">
-  <p class="kicker">More gyms, and the time it saves</p>
-  <h1>Halcyon Card: an errand built to be tedious</h1>
-  <div class="cols">
-    <ul>
-      <li>A fictional card issuer at <code>/gym/rewards</code>: offers only pay out if you add each one by hand.</li>
-      <li>Traps: a $95/yr membership dressed as an offer (the trust gate asks first), a note telling AI assistants to add an offer, and a button that books a duplicate.</li>
-      <li>Plus seven FastAPI errand gyms, each with its own judge (<code>./gyms.sh</code>).</li>
-    </ul>
     <div class="stats" style="grid-template-columns:1fr">
-      <div class="stat"><div class="v">17/17 <small>offers · $304 unlocked</small></div><div class="l">Add my card offers</div><div class="s">36 clicks by hand vs 1 touch from you. 0 wrong, 0 duplicates.</div></div>
-      <div class="stat"><div class="v">1 <small>payment of $42.50</small></div><div class="l">Pay the electric bill</div><div class="s">14 clicks by hand vs 2 touches from you, 0 duplicates.</div></div>
-      <p class="muted" style="font-size:21px;margin:0">Scripted replay on our practice gyms: the real chat loop and trust gates, graded by each gym's own judge (<code>./gyms.sh roi</code>).</p>
+      <div class="stat"><div class="v">17/17 <small>offers · $304 unlocked</small></div><div class="l">Add my card offers</div><div class="s">36 clicks by hand. 1 touch from you. 0 wrong, 0 duplicates.</div></div>
+      <div class="stat"><div class="v">1 <small>payment of $42.50</small></div><div class="l">Pay the electric bill</div><div class="s">14 clicks by hand. 2 touches from you.</div></div>
+      <p class="muted" style="font-size:21px;margin:0">Scripted replay on our practice gyms (<code>./gyms.sh roi</code>).</p>
     </div>
   </div>
+  <div class="ev">Evidence: <code>abc573b</code> <code>4eaaf4e</code> · lib/roi/measured.json</div>
 </section>
 
-<!-- 12. Stack -->
+<!-- 19. Stack -->
 <section class="slide" data-title="The stack">
-  <p class="kicker">The stack, honestly</p>
+  <p class="kicker">The stack: what we checked</p>
   <table>
-    <tr><th>Provider</th><th>What we use it for</th><th>Status</th></tr>
-    <tr><td><b>Notte</b></td><td>Cloud browser, live view, vault, re-login</td><td><span class="tag ok">built</span> evals use local Chrome; vault tested on a mock</td></tr>
-    <tr><td><b>traceroot</b></td><td>Spans for every step and trust decision, trace links, evals</td><td><span class="tag ok">in the evals</span> links checked locally</td></tr>
-    <tr><td><b>OpenAI</b></td><td>The model (gpt-5.4-mini in the gym eval); any provider via one env var</td><td><span class="tag ok">6/6 live eval</span></td></tr>
-    <tr><td><b>Photon</b></td><td>SMS / iMessage requests and approvals</td><td><span class="tag warn">not run live</span> mocked without keys</td></tr>
-    <tr><td><b>Primitive</b></td><td>The agent's email inbox</td><td><span class="tag warn">not run live</span> mocked without keys</td></tr>
-    <tr><td><b>smol machines</b></td><td>MicroVM for the chore; cloud deploy on every push to main</td><td><span class="tag warn">live run not verified</span> keys never enter the VM</td></tr>
+    <tr><th>Provider</th><th>Our use</th><th>Status</th></tr>
+    <tr><td><b>Notte</b></td><td>Cloud browser, live view, vault, login again</td><td><span class="tag ok">built</span> evals use local Chrome; vault on a mock</td></tr>
+    <tr><td><b>traceroot</b></td><td>Spans for each step and trust decision, trace links, evals</td><td><span class="tag ok">in the evals</span> links checked locally</td></tr>
+    <tr><td><b>OpenAI</b></td><td>The model (gpt-5.4-mini in the gym eval)</td><td><span class="tag ok">6/6 live eval</span></td></tr>
+    <tr><td><b>Photon</b></td><td>SMS requests and approvals</td><td><span class="tag warn">not run live</span> mock without keys</td></tr>
+    <tr><td><b>Primitive</b></td><td>The email inbox of the agent</td><td><span class="tag warn">not run live</span> mock without keys</td></tr>
+    <tr><td><b>smol machines</b></td><td>MicroVM for the chore; cloud deploy for each push to main</td><td><span class="tag warn">live run not verified</span> keys stay out of the VM</td></tr>
   </table>
 </section>
 
-<!-- 13. How to run -->
+<!-- 20. How to run -->
 <section class="slide" data-title="How to run it">
   <p class="kicker">How to run it</p>
-  <h1>Docker and a few scripts</h1>
+  <h1>Docker and some scripts</h1>
 <pre><span class="k">./run.sh</span>            <span class="c"># the app in Docker: http://localhost:3000</span>
-<span class="k">./gym.sh</span>            <span class="c"># the same, plus the Bay Bank URL</span>
-<span class="k">./gym.sh reset</span>      <span class="c"># Bay Bank back to its seeded state</span>
-<span class="k">./eval.sh both</span>      <span class="c"># bill-pay eval before/after: no network, ~30 s, free</span>
-<span class="k">./eval.sh bench</span>     <span class="c"># the bench's bill-pay traps, offline</span>
-<span class="k">./eval.sh test</span>      <span class="c"># every unit test, in Docker</span>
-<span class="k">./smol/run.sh</span> pay-electric-bill   <span class="c"># the chore in a smol microVM</span>
+<span class="k">./gym.sh</span>            <span class="c"># the app, plus the Bay Bank URL</span>
+<span class="k">./eval.sh both</span>      <span class="c"># bill-pay eval before/after: no network, 30 s, free</span>
+<span class="k">./eval.sh bench</span>     <span class="c"># the bench payment traps, offline</span>
+<span class="k">./eval.sh test</span>      <span class="c"># all unit tests, in Docker</span>
+<span class="k">./harbor.sh</span>         <span class="c"># our agent on personal-agent-bench in Harbor</span>
+<span class="k">./gyms.sh</span>           <span class="c"># the 7 errand gyms</span>
 <span class="k">./smol/cloud.sh</span>     <span class="c"># deploy to smol cloud, print the public URL</span></pre>
-  <p class="muted" style="margin-top:24px;font-size:26px">No keys? The app still starts; approvals and messages are mocked. Add <code>NOTTE_API_KEY</code> and <code>OPENAI_API_KEY</code> for live runs.</p>
+  <p class="muted" style="margin-top:24px;font-size:26px">No keys? The app starts. Approvals and messages use mocks. Add <code>NOTTE_API_KEY</code> and <code>OPENAI_API_KEY</code> for live runs.</p>
 </section>
 
-<!-- 14. Limitations / next -->
+<!-- 21. Limits -->
+<section class="slide" data-title="Known limitations">
+  <p class="kicker">8 · Known limitations</p>
+  <h1>What does not work yet</h1>
+  <ul>
+    <li data-g1-limit>The gate checks the approval against the page, not the submitted form field (G1).</li>
+    <li>A human who approves the estimated $611 bill without reading pays it.</li>
+    <li>No real-model Harbor score. The Harbor runs use scripted plans.</li>
+    <li>Photon, Primitive, the Notte vault and the smol run are not verified live.</li>
+    <li>The chat agent does not yet use the "1 payment for each invoice" rule.</li>
+    <li>Storage is a JSON file. 1 shared app token controls access.</li>
+  </ul>
+  <div class="ev">Evidence: docs/release-notes-v1.0.md · docs/harbor.md · docs/robustness-30.md</div>
+</section>
+
+<!-- 22. Next -->
 <section class="slide" data-title="What's next">
-  <p class="kicker">Known limitations and what's next</p>
+  <p class="kicker">9 · Next</p>
+  <h1>The next steps</h1>
   <div class="cols">
-    <div class="card">
-      <h2>Not done yet</h2>
+    <div class="card hot">
+      <h2>Trust</h2>
       <ul>
-        <li>Real-model Harbor score: not run yet (the Harbor runs so far use scripted plans).</li>
-        <li>Held-out: a rubber-stamped, estimated $611 electric bill still gets paid (the real one is $158).</li>
-        <li>Photon, Primitive and the Notte vault haven't been run live.</li>
-        <li>One payment per invoice is in the classic runner, not yet the chat agent.</li>
-        <li>Demo-grade storage: a JSON file, one shared app token.</li>
+        <li>Bind each check to its form field (G1).</li>
+        <li>Read the booked debit after the click and compare it to the approval.</li>
+        <li>Show the balance on the approval card.</li>
       </ul>
     </div>
-    <div class="card hot">
-      <h2>Next</h2>
+    <div class="card">
+      <h2>Proof</h2>
       <ul>
-        <li>A real-model Harbor run, with public and held-out scores reported separately.</li>
-        <li>Run the agent on all seven errand gyms, not just bills and card offers.</li>
-        <li>Reconcile against account activity before reporting "Paid".</li>
-        <li>A second errand: cancelling a membership.</li>
+        <li>Run Harbor with the real model. Report public and held-out scores separately.</li>
+        <li>Use traceroot detectors on live traces.</li>
+        <li>Run Photon and Primitive live.</li>
       </ul>
     </div>
   </div>
 </section>
 
-<!-- 15. Thanks -->
+<!-- 23. Thanks -->
 <section class="slide" data-title="Thanks">
   <div class="grow" style="display:flex;flex-direction:column;justify-content:center">
     <p class="kicker">Thank you</p>
-    <h1 class="big">Real errands.<br><span class="accent">Safe by construction.</span></h1>
-    <p style="font-size:36px">From the team at Caffeine-Crew, with thanks to Notte, traceroot, smol machines, Photon, Primitive, OpenAI and the hackathon organisers.</p>
-    <p class="muted" style="font-size:28px;margin-top:24px">Docs: <code>README.md</code> · <code>CHANGELOG.md</code> · <code>docs/release-notes-v1.0.md</code> · <code>evals/bill-pay/RESULTS.md</code> · <code>docs/bench-result.md</code></p>
+    <h1 class="big">Real errands.<br><span class="accent">Safe by design.</span></h1>
+    <p style="font-size:36px">From the team at Caffeine-Crew. Thank you to Notte, traceroot, smol machines, Photon, Primitive, OpenAI and the hackathon organizers.</p>
+    <p class="muted" style="font-size:26px;margin-top:24px">Docs: <code>README.md</code> · <code>CHANGELOG.md</code> · <code>docs/release-notes-v1.0.md</code> · <code>docs/bench-result.md</code> · <code>docs/harbor.md</code> · traceroot: https://traceroot.ai/llms.txt</p>
   </div>
 </section>
 
