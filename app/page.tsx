@@ -74,6 +74,8 @@ const REACH: Partial<Record<Channel["id"], { verb: string; title: string; href: 
   sms: { verb: "Text", title: "Text or iMessage me", href: (a) => `sms:${a.replace(/[^\d+]/g, "")}` },
   phone: { verb: "Call", title: "Call me", href: (a) => `tel:${a.replace(/[^\d+]/g, "")}` },
 };
+// An address wraps after "@" and before a ".", never mid-word ("primitive.e / mail").
+const Addr = ({ value }: { value: string }) => <>{value.split(/(?<=@)|(?=\.)/).map((part, i) => <span key={i}>{i > 0 && <wbr />}{part}</span>)}</>;
 const reach = (c: Channel) => (c.state !== "off" && c.address && REACH[c.id] ? { verb: REACH[c.id]!.verb, href: REACH[c.id]!.href(c.address) } : undefined);
 /** Status colour: orange waits on you, blue is working, green is done, red failed. */
 function tone(status: string) {
@@ -204,7 +206,7 @@ export default function Home() {
           <section className={`${s.pane} ${s.chat}`} aria-label="Chat">
             <div className={s.paneHead}>
               <div className={s.headText}>
-                <strong>{conv ? conv.title : "New chat"}</strong>
+                <strong title={conv?.title}>{conv ? conv.title : "New chat"}</strong>
                 <small>{conv ? <span className={`${s.pill} ${s.blue}`}>{CHANNEL_ICON[conv.channel]}{CHANNEL_NAME[conv.channel]}</span> : "Web chat"}</small>
               </div>
               <span className={s.chatTools}>
@@ -277,7 +279,7 @@ export default function Home() {
                       {counts[c.id] > 0 ? <span className={s.count}>{counts[c.id]}</span> : <span className={`${s.dot} ${s[c.state]}`} />}
                     </span>
                     <b>{TAB_NAME[c.id]}</b>
-                    <small>{c.state === "live" ? (c.address ?? "live") : c.state === "mock" ? `${c.address ? `${c.address} · ` : ""}mock` : "not set up"}</small>
+                    <small>{c.address && c.state !== "off" ? <><Addr value={c.address} />{c.state === "mock" ? " · mock" : ""}</> : c.state === "live" ? "live" : c.state === "mock" ? "mock" : "not set up"}</small>
                   </button>
                 ))}
               </div>
@@ -288,7 +290,7 @@ export default function Home() {
                   <h2>{TAB_NAME[tab]}</h2>
                   {reach(current) && <a className={s.action} href={reach(current)!.href}>{TAB_ICON[tab]}{reach(current)!.verb} the agent</a>}
                 </div>
-                {current.address && current.id !== "browser" && <div className={s.address} title="The agent’s address">{current.address}</div>}
+                {current.address && current.id !== "browser" && <div className={s.address} title="The agent’s address"><Addr value={current.address} /></div>}
                 <small><span className={`${s.dot} ${s[current.state]}`} />{channelLine(current, current.id === "browser")}</small>
               </div>
               <div className={s.list} id="feed" role="tabpanel" aria-labelledby={`tab-${tab}`}>
@@ -336,8 +338,8 @@ export default function Home() {
                     <button key={r.id} className={s.item} aria-current={Boolean(r.conversationId) && r.conversationId === selected} onClick={() => r.conversationId && setSelected(r.conversationId)}>
                       <span className={`${s.tile} ${s.t_browser}`}>{I.globe}</span>
                       <span className={s.itemBody}>
-                        <span className={s.itemTop}><strong>{r.title}</strong><time>{when(r.at)}</time></span>
-                        <span className={s.itemText}>{r.steps} steps{r.summary ? ` · ${r.summary}` : ""}</span>
+                        <span className={s.itemTop}><strong title={r.title}>{r.title}</strong><time>{when(r.at)}</time></span>
+                        <span className={s.itemText} title={r.summary}>{r.steps} steps{r.summary ? ` · ${r.summary}` : ""}</span>
                         <span className={s.itemActions}><span className={`${s.pill} ${tone(r.status)}`}>{words(r.status)}</span></span>
                       </span>
                     </button>
@@ -435,7 +437,7 @@ function ReachList({ channels }: { channels: Channel[] }) {
             <span className={`${s.tile} ${s[`t_${c.id}`]} ${c.state === "off" ? s.t_off : ""}`}>{TAB_ICON[c.id]}</span>
             <span className={s.entryText}>
               <strong>{REACH[c.id]!.title}</strong>
-              <small className={c.address ? s.addr : undefined}>{c.address ?? (c.state === "off" ? "Not set up yet" : "No address yet")}{c.state === "mock" ? " · mock" : ""}</small>
+              <small className={c.address ? s.addr : undefined}>{c.address ? <Addr value={c.address} /> : c.state === "off" ? "Not set up yet" : "No address yet"}{c.state === "mock" ? " · mock" : ""}</small>
             </span>
             {c.address && <CopyButton text={c.address} label={`Copy the agent’s ${c.id === "email" ? "email address" : "phone number"}`} />}
             {r ? <a className={s.action} href={r.href}>{r.verb}</a> : <span className={`${s.pill} ${s.gray}`}>{c.state === "off" ? "not set up" : "no address yet"}</span>}
@@ -606,7 +608,7 @@ function AvatarDrawer({ inbox, initial, onClose, refresh }: { inbox: Inbox; init
               <span className={`${s.tile} ${s[`t_${c.id}`]} ${c.state === "off" ? s.t_off : ""}`}>{TAB_ICON[c.id]}</span>
               <span className={s.entryText}>
                 <strong>{c.id === "sms" ? "SMS / iMessage" : TAB_NAME[c.id]}</strong>
-                {c.address && <small className={s.addr}>{reach(c) ? <a href={reach(c)!.href} aria-label={`${reach(c)!.verb} the agent at ${c.address}`}>{c.address}</a> : c.address}</small>}
+                {c.address && <small className={s.addr}>{reach(c) ? <a href={reach(c)!.href} aria-label={`${reach(c)!.verb} the agent at ${c.address}`}><Addr value={c.address} /></a> : <Addr value={c.address} />}</small>}
               </span>
               {c.address && <CopyButton text={c.address} label={`Copy the agent’s ${c.id === "email" ? "email address" : "phone number"}`} />}
               <span className={`${s.pill} ${c.state === "live" ? s.green : c.state === "mock" ? s.orange : s.gray}`}>{c.state === "live" ? "live" : c.state === "mock" ? "mock" : "not set up"}</span>
