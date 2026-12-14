@@ -25,14 +25,15 @@ export function channels() {
 /** The phone chip: calls to the Photon line are answered by the ElevenLabs agent (lib/voice.ts). */
 function phoneChannel() {
   const v = voiceConfig();
-  const ready = Boolean(v.apiKey && v.agentId && v.llmSecret);
+  // The server needs only the agent and its secret; the ElevenLabs API key is for scripts/setup-voice.ts.
+  const ready = Boolean(v.agentId && v.llmSecret);
   return {
     id: "phone",
     label: "phone",
     address: v.number || undefined,
     state: ready && v.number ? "live" : "off",
     note: !ready
-      ? "Calls need ElevenLabs: set ELEVENLABS_API_KEY, then run scripts/setup-voice.ts."
+      ? "Calls need ElevenLabs: run scripts/setup-voice.ts (it sets ELEVENLABS_AGENT_ID and VOICE_LLM_SECRET)."
       : v.number
         ? "Answered by the ElevenLabs agent. Only your own numbers (Avatar) are obeyed."
         : "ElevenLabs agent ready. No Photon line takes calls yet.",

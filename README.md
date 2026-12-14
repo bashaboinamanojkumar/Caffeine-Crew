@@ -209,6 +209,7 @@ Written from docs, **not run live**: **Photon** and **Primitive**, which are moc
     npx tsx --env-file-if-exists=.env scripts/setup-voice.ts https://<public-url>
     ```
     Photon sells the line (a US number, $2 a month; buying one needs a card on the Photon organization). The ElevenLabs free plan includes 15 call minutes a month.
+  - On smol, `cloud.sh` passes `VOICE_LLM_SECRET`, `ELEVENLABS_AGENT_ID`, `PHOTON_VOICE_NUMBER` and `OWNER_PHONE` to the machine; the ElevenLabs key stays off it. Run the setup script with the smol URL to send calls there. For a local server, `scripts/voice-tunnel.ts` exposes only `POST /api/voice/*` to a tunnel.
 
 To try it locally without sending real texts or emails:
 
