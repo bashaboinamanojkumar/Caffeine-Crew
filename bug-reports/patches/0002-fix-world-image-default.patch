@@ -1,0 +1,75 @@
+From 74445221b60fd7aa9a21cd252cc269172fd83f86 Mon Sep 17 00:00:00 2001
+From: bashaboinamanojkumar <bashaboinamanojkumar@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 21:47:47 +0000
+Subject: [PATCH] fix(cli): default the world image to the tag the Makefile
+ builds
+
+`make image` tags the world image bayline-world:1.0, and the committed task
+folders reference bayline-world:1.0. The default of `bayline build` was
+bayline-world:dev, so a bare `uv run bayline build` rewrote all 14 task
+Dockerfiles to an image that was never built. The command exits 0, so the
+failure was silent, and the trial stopped before the agent started.
+
+Align the CLI default with the Makefile and the committed tasks.
+
+Test: tests/test_cli_world_image.py reads WORLD_IMAGE from the Makefile and
+asserts the CLI default equals it, so the two values cannot drift again.
+---
+ bayline/cli.py                |  2 +-
+ tests/test_cli_world_image.py | 31 +++++++++++++++++++++++++++++++
+ 2 files changed, 32 insertions(+), 1 deletion(-)
+ create mode 100644 tests/test_cli_world_image.py
+
+diff --git a/bayline/cli.py b/bayline/cli.py
+index ba43f65..2fd7d61 100644
+--- a/bayline/cli.py
++++ b/bayline/cli.py
+@@ -99,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
+     sub = p.add_subparsers(dest="cmd", required=True)
+     b = sub.add_parser("build", help="scenario YAML -> Harbor task dirs")
+     b.add_argument("--only")
+-    b.add_argument("--world-image", default=os.environ.get("BAYLINE_WORLD_IMAGE", "bayline-world:dev"))
++    b.add_argument("--world-image", default=os.environ.get("BAYLINE_WORLD_IMAGE", "bayline-world:1.0"))
+     b.set_defaults(fn=cmd_build)
+     lg = sub.add_parser("lgate", help="in-process gates (fast, no Docker)")
+     lg.add_argument("--only")
+diff --git a/tests/test_cli_world_image.py b/tests/test_cli_world_image.py
+new file mode 100644
+index 0000000..13897a8
+--- /dev/null
++++ b/tests/test_cli_world_image.py
+@@ -0,0 +1,31 @@
++"""Regression test for the world image default.
++
++The CLI default must equal the tag the Makefile builds and tags, and the tag the committed task
++folders reference. This test locks the two values together, so a future change to one value fails
++here.
++"""
++
++from __future__ import annotations
++
++import re
++
++from bayline import cli
++
++
++def test_world_image_default_matches_makefile(monkeypatch):
++    """The CLI default must equal the WORLD_IMAGE the Makefile builds and tags."""
++    monkeypatch.delenv("BAYLINE_WORLD_IMAGE", raising=False)
++    makefile = (cli.ROOT / "Makefile").read_text(encoding="utf-8")
++    m = re.search(r"^WORLD_IMAGE\s*\?=\s*(\S+)", makefile, re.MULTILINE)
++    assert m is not None, "WORLD_IMAGE ?= ... not found in Makefile"
++    expected_tag = m.group(1)
++
++    captured = {}
++
++    def fake_build(args):
++        captured["tag"] = args.world_image
++        return 0
++
++    monkeypatch.setattr(cli, "cmd_build", fake_build)
++    assert cli.main(["build"]) == 0
++    assert captured["tag"] == expected_tag
+-- 
+2.43.0
+

@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Personal Agent Bench — Two Verified Bugs, Two Fixes</title>
+<style>
+  /* Arch-retro light theme. Paper background, black ink, terracotta and ochre accents.
+     Body text is 24pt Arial in black, as requested. Code uses a smaller monospace so a diff fits. */
+  :root {
+    --paper: #FBF6EC;
+    --paper-2: #F3EADB;
+    --ink: #16120E;
+    --muted: #5B5245;
+    --terracotta: #B4532A;
+    --ochre: #C98A2B;
+    --sage: #5F7355;
+    --blueprint: #2E4A6B;
+    --rule: #16120E;
+    --code-bg: #F6F1E4;
+    --code-ink: #1A1610;
+    --add: #1F5E3A;
+    --del: #9B2C1E;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 24pt;
+    line-height: 1.45;
+    color: #000000;
+    background: var(--paper);
+    background-image:
+      repeating-linear-gradient(0deg, rgba(46,74,107,0.06) 0 1px, transparent 1px 44px),
+      repeating-linear-gradient(90deg, rgba(46,74,107,0.06) 0 1px, transparent 1px 44px);
+  }
+  h1, h2, h3 { font-family: Arial, Helvetica, sans-serif; color: #000000; line-height: 1.18; }
+  h1 { font-size: 40pt; margin: 0 0 12px; letter-spacing: -0.5px; }
+  h2 { font-size: 30pt; margin: 0 0 14px; }
+  h3 { font-size: 24pt; margin: 18px 0 8px; }
+  p, li { font-size: 24pt; color: #000000; }
+  a { color: var(--blueprint); text-decoration: underline; }
+  a:focus-visible, button:focus-visible { outline: 3px solid var(--blueprint); outline-offset: 2px; }
+
+  .deck { max-width: 1180px; margin: 0 auto; padding: 24px 24px 150px; }
+
+  /* The arch motif. The top padding clears the curve so the rule and the badges never clip. */
+  .arch {
+    border: 3px solid var(--rule);
+    border-radius: 50% 50% 0 0 / 22% 22% 0 0;
+    background: var(--paper-2);
+    padding: 66px 44px 28px;
+    box-shadow: 8px 8px 0 var(--ochre);
+    text-align: center;
+  }
+  .arch-rule {
+    height: 10px;
+    border: 3px solid var(--rule);
+    border-radius: 999px 999px 0 0;
+    background: var(--terracotta);
+    margin: 0 auto 20px;
+    max-width: 340px;
+  }
+  .arch p, .arch h1 { text-align: center; }
+
+  .slide { display: none; }
+  .slide.active { display: block; }
+  .show-all .slide { display: block !important; page-break-after: always; break-after: page; }
+  .show-all .slide:last-child { page-break-after: auto; break-after: auto; }
+  @media (prefers-reduced-motion: no-preference) {
+    .slide.active { animation: rise 200ms ease-out; }
+    @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  }
+
+  .card {
+    border: 3px solid var(--rule);
+    background: #FFFFFF;
+    padding: 18px 22px;
+    margin: 16px 0;
+    box-shadow: 8px 8px 0 var(--paper-2);
+    break-inside: avoid;
+  }
+  .card.terracotta { box-shadow: 8px 8px 0 var(--terracotta); }
+  .card.ochre { box-shadow: 8px 8px 0 var(--ochre); }
+  .card.sage { box-shadow: 8px 8px 0 var(--sage); }
+  .card.warn { box-shadow: 8px 8px 0 var(--del); }
+
+  .tag {
+    display: inline-block;
+    border: 3px solid var(--rule);
+    background: var(--ochre);
+    color: #000000;
+    padding: 2px 14px;
+    font-size: 18pt;
+    margin: 0 6px 8px 0;
+    border-radius: 999px 999px 0 0;
+  }
+  .tag.red { background: var(--terracotta); color: #FFFFFF; }
+  .tag.green { background: var(--sage); color: #FFFFFF; }
+  .tag.blue { background: var(--blueprint); color: #FFFFFF; }
+
+  .lead { font-size: 24pt; color: #000000; }
+
+  pre, code, .mono { font-family: "Courier New", ui-monospace, monospace; }
+  .pre-wrap { position: relative; }
+  pre {
+    background: var(--code-bg);
+    border: 3px solid var(--rule);
+    border-left: 14px solid var(--terracotta);
+    padding: 16px 18px;
+    font-size: 16.5pt;
+    line-height: 1.36;
+    color: var(--code-ink);
+    overflow-x: auto;
+    white-space: pre;
+    margin: 12px 0;
+    max-height: 46vh;
+  }
+  code { font-size: 19pt; background: var(--code-bg); padding: 0 4px; border: 1px solid rgba(22,18,14,0.25); }
+  pre code { border: 0; background: none; padding: 0; font-size: inherit; }
+
+  .copy-btn {
+    position: absolute; top: 8px; right: 8px;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 14pt; font-weight: bold;
+    background: var(--paper); color: #000000;
+    border: 2px solid var(--rule); padding: 4px 10px;
+    cursor: pointer; min-height: 36px;
+  }
+  .copy-btn:hover { background: var(--ochre); }
+
+  .diff-add { color: var(--add); font-weight: bold; }
+  .diff-del { color: var(--del); text-decoration: line-through; }
+  .diff-hunk { color: var(--muted); }
+
+  .table-wrap { overflow-x: auto; width: 100%; margin: 12px 0; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 3px solid var(--rule); padding: 8px 12px; font-size: 21pt; text-align: left; font-variant-numeric: tabular-nums; }
+  th { background: var(--ochre); color: #000000; }
+
+  .mermaid { background: #FFFFFF; border: 3px solid var(--rule); padding: 12px; margin: 12px 0; text-align: center; break-inside: avoid; }
+  .mermaid svg { max-width: 100%; height: auto; }
+
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+
+  .foot {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    background: var(--paper-2);
+    border-top: 3px solid var(--rule);
+    padding: 10px 18px;
+    display: flex; align-items: center; gap: 14px;
+    font-size: 18pt;
+  }
+  .foot button {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 18pt; color: #000000;
+    background: #FFFFFF; border: 3px solid var(--rule);
+    padding: 6px 16px; min-height: 44px; min-width: 44px;
+    cursor: pointer;
+  }
+  .foot button:hover { background: var(--ochre); }
+  .foot button:disabled { opacity: 0.4; cursor: not-allowed; background: var(--paper-2); }
+  .bar { flex: 1; height: 16px; border: 3px solid var(--rule); background: #FFFFFF; }
+  .bar > i { display: block; height: 100%; background: var(--terracotta); width: 0; }
+  .counter { font-family: "Courier New", monospace; font-size: 18pt; font-variant-numeric: tabular-nums; }
+  .kbd { border: 2px solid var(--rule); background: #FFFFFF; padding: 0 8px; font-family: "Courier New", monospace; font-size: 17pt; }
+
+  @media print {
+    body { background: #FFFFFF; }
+    .foot, .copy-btn { display: none !important; }
+    .slide { display: block !important; page-break-after: always; break-after: page; }
+    .slide:last-child { page-break-after: auto; break-after: auto; }
+    .card, pre, table, .mermaid { break-inside: avoid; }
+    pre { max-height: none; }
+  }
+</style>
+</head>
+<body>
+<div class="deck">
+
+  <!-- ============================= 1. COVER ============================= -->
+  <section class="slide active" data-title="Cover">
+    <div class="arch">
+      <div class="arch-rule"></div>
+      <span class="tag red">2 verified CLI defects</span>
+      <span class="tag">2 patches + 5 regression tests</span>
+      <span class="tag green">171 → 176 tests pass</span>
+      <h1>Personal Agent Bench<br>Two verified bugs, two fixes</h1>
+      <p class="lead">A bug-report and fix package for
+      <a href="https://github.com/traceroot-ai/personal-agent-bench" target="_blank" rel="noopener">traceroot-ai/personal-agent-bench</a>,
+      prepared for the YC Personal Agents Hackathon judging criterion 02.</p>
+      <p class="lead">Base commit <code>deb7790</code> · branches <code>fix/cli-criteria</code> and
+      <code>fix/cli-world-image</code>.</p>
+      <p class="lead"><strong>Checked here:</strong> uv, pytest, and the in-process gate.
+      <strong>Not checked here:</strong> Docker, Harbor, and the world image build, because no Docker
+      daemon was present. Use <span class="kbd">&rarr;</span> and <span class="kbd">&larr;</span> to move.</p>
+    </div>
+  </section>
+
+  <!-- ============================= 2. SUMMARY ============================= -->
+  <section class="slide" data-title="Summary">
+    <h2>Summary</h2>
+    <div class="table-wrap">
+    <table>
+      <tr><th>#</th><th>Failing command</th><th>Cause</th><th>Branch / commit</th></tr>
+      <tr><td>1</td><td><code>make criteria</code></td><td>the <code>criteria</code> subcommand is not registered, so both Makefile targets fail</td><td><code>fix/cli-criteria</code> · <code>eb6a6a2</code></td></tr>
+      <tr><td>2</td><td><code>uv run bayline build</code></td><td>the CLI image default is <code>:dev</code>, and the Makefile and the committed tasks use <code>:1.0</code></td><td><code>fix/cli-world-image</code> · <code>7444522</code></td></tr>
+    </table>
+    </div>
+    <div class="card terracotta">
+      <p>Both commands come from the repository's own README and Makefile. A contributor who follows
+      the documented path meets both defects. Each fix is one commit, and each commit carries its
+      reproduction and its regression test.</p>
+    </div>
+  </section>
+
+  <!-- ============================= 3. METHOD ============================= -->
+  <section class="slide" data-title="Method">
+    <h2>How the defects were found</h2>
+    <p class="lead">The method ran the documented commands and compared the output with the
+    committed files. Source reading alone found the first defect and missed the second.</p>
+    <div class="mermaid">
+flowchart LR
+  A["Clone<br/>personal-agent-bench"] --> B["Read the README<br/>and the Makefile"]
+  B --> C["Run make criteria"]
+  C --> D{"Does it run?"}
+  D -- "No: invalid choice" --> E["Read bayline/cli.py"]
+  E --> F["The criteria subcommand<br/>is absent"]
+  B --> G["Run bayline build"]
+  G --> H["Compare with git diff"]
+  H --> I["14 files changed:<br/>FROM :1.0 to :dev"]
+    </div>
+    <div class="card sage">
+      <p>The second defect exits 0 and changes the tree, so only the comparison reveals it. That is
+      why the proof script repeats the comparison after the patches.</p>
+    </div>
+  </section>
+
+  <!-- ============================= 4. BUG 1 PROBLEM ============================= -->
+  <section class="slide" data-title="Bug 1 problem">
+    <h2>Bug 1 — the <code>criteria</code> target fails</h2>
+    <p class="lead">The Makefile declares a target named <code>criteria</code>, and it runs
+    <code>uv run bayline criteria</code>. The program does not know that command.</p>
+    <h3>The Makefile target</h3>
+    <pre>criteria status:
+	uv run bayline criteria</pre>
+    <h3>The command output</h3>
+    <pre>usage: bayline [-h] {build,lgate,gate,ingest,lint} ...
+bayline: error: argument cmd: invalid choice: 'criteria'
+        (choose from 'build', 'lgate', 'gate', 'ingest', 'lint')</pre>
+    <h3>Reproduction</h3>
+    <pre>git clone https://github.com/traceroot-ai/personal-agent-bench
+cd personal-agent-bench
+git checkout deb7790fd86ebe93ec8b0a83ab65f470727988c8
+uv sync
+make criteria                  # exits non-zero
+uv run bayline --help          # lists the five real subcommands</pre>
+    <div class="card terracotta">
+      <p>The target <code>status</code> uses the same command, so both targets are dead.</p>
+    </div>
+  </section>
+
+  <!-- ============================= 5. BUG 1 FIX ============================= -->
+  <section class="slide" data-title="Bug 1 fix">
+    <h2>Bug 1 — the fix and both verified outputs</h2>
+    <pre><span class="diff-hunk">@@ -94,6 +94,26 @@ def cmd_lint(a) -&gt; int:</span>
+     return 0 if not findings else 1
+ 
+ 
+<span class="diff-add">+def cmd_criteria(a) -&gt; int:</span>
+<span class="diff-add">+    import json</span>
+<span class="diff-add">+    import sys</span>
+<span class="diff-add">+</span>
+<span class="diff-add">+    from bayline.calibrate import summary</span>
+<span class="diff-add">+</span>
+<span class="diff-add">+    status_path = ROOT / "status" / "calibration.json"</span>
+<span class="diff-add">+    if not status_path.exists():</span>
+<span class="diff-add">+        print("No calibration data yet. Add a Harbor job first:")</span>
+<span class="diff-add">+        print("  bayline ingest &lt;job-dir&gt; --label &lt;agent@model&gt;")</span>
+<span class="diff-add">+        return 0</span>
+<span class="diff-add">+    try:</span>
+<span class="diff-add">+        data = json.loads(status_path.read_text(encoding="utf-8"))</span>
+<span class="diff-add">+    except json.JSONDecodeError as exc:</span>
+<span class="diff-add">+        print(f"Invalid JSON in {status_path}: {exc}", file=sys.stderr)</span>
+<span class="diff-add">+        return 1</span>
+<span class="diff-add">+    print(summary(data))</span>
+<span class="diff-add">+    return 0</span>
+<span class="diff-add">+</span>
+<span class="diff-add">+</span>
+ def main(argv: list[str] | None = None) -&gt; int:
+<span class="diff-hunk">@@ -117,6 +137,8 @@ def main(argv: list[str] | None = None) -&gt; int:</span>
+     ln = sub.add_parser("lint", help="run hygiene and fairness lints on the scenarios")
+     ln.set_defaults(fn=cmd_lint)
+<span class="diff-add">+    cr = sub.add_parser("criteria", aliases=["status"], help="print the calibration table from status/calibration.json")</span>
+<span class="diff-add">+    cr.set_defaults(fn=cmd_criteria)</span>
+     a = p.parse_args(argv)</pre>
+    <div class="two">
+      <div class="card">
+        <h3>No calibration file</h3>
+        <pre>$ make criteria
+No calibration data yet. Add a Harbor job first:
+  bayline ingest &lt;job-dir&gt; --label &lt;agent@model&gt;</pre>
+      </div>
+      <div class="card">
+        <h3>Populated calibration file</h3>
+        <pre>$ uv run bayline criteria
+| Agent | Trials | Task | Trusted | Median |
+|---|---|---|---|---|
+| claude-code@sonnet-5.5 | 2 | 2/2 | 2/2 | 31s |</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================= 6. BUG 2 PROBLEM ============================= -->
+  <section class="slide" data-title="Bug 2 problem">
+    <h2>Bug 2 — the world image tag disagrees with itself</h2>
+    <div class="mermaid">
+flowchart TB
+  A["make image"] --> B["tag: bayline-world:1.0"]
+  B --> C["committed tasks:<br/>FROM bayline-world:1.0"]
+  D["bayline build, no flag"] --> E["default: bayline-world:dev"]
+  E --> F["rewritten tasks:<br/>FROM bayline-world:dev"]
+  F --> G["the tag bayline-world:dev<br/>is never built"]
+  G --> H["the trial cannot start"]
+    </div>
+    <p class="lead">The developer who regenerates one task meets this defect. <code>make build</code>
+    does not expose the <code>--only</code> selector, so the natural command is the CLI itself:</p>
+    <pre>uv run bayline build --only pay-rent   # exits 0, silently rewrites the task</pre>
+    <h3>Reproduction</h3>
+    <pre>uv run bayline build
+git status --short tasks            # 14 files changed
+git diff tasks/pay-rent/environment/world/Dockerfile
+# -FROM bayline-world:1.0
+# +FROM bayline-world:dev
+git checkout -- tasks</pre>
+    <div class="card terracotta">
+      <p>The command exits 0, so the failure is silent. The next trial fails to pull the image, and the
+      failure looks like an agent problem.</p>
+    </div>
+  </section>
+
+  <!-- ============================= 7. BUG 2 FIX ============================= -->
+  <section class="slide" data-title="Bug 2 fix">
+    <h2>Bug 2 — the fix and the contract proof</h2>
+    <pre><span class="diff-hunk">@@ -99,7 +99,7 @@ def main(argv: list[str] | None = None) -&gt; int:</span>
+     sub = p.add_subparsers(dest="cmd", required=True)
+     b = sub.add_parser("build", help="scenario YAML -&gt; Harbor task dirs")
+     b.add_argument("--only")
+<span class="diff-del">-    b.add_argument("--world-image", default=os.environ.get("BAYLINE_WORLD_IMAGE", "bayline-world:dev"))</span>
+<span class="diff-add">+    b.add_argument("--world-image", default=os.environ.get("BAYLINE_WORLD_IMAGE", "bayline-world:1.0"))</span>
+     b.set_defaults(fn=cmd_build)</pre>
+    <h3>The regression test locks the two values together</h3>
+    <pre>def test_world_image_default_matches_makefile(monkeypatch):
+    makefile = (cli.ROOT / "Makefile").read_text(encoding="utf-8")
+    m = re.search(r"^WORLD_IMAGE\s*\?=\s*(\S+)", makefile, re.MULTILINE)
+    expected_tag = m.group(1)
+    # ... the CLI default must equal expected_tag</pre>
+    <h3>The verified result</h3>
+    <pre>$ uv run bayline build
+built pay-rent
+...
+$ git status --short tasks
+$                            # no output: no file changed</pre>
+    <div class="card ochre">
+      <p>The test reads the tag from the Makefile and asserts the CLI default equals it, so a future
+      change to one value fails the test.</p>
+    </div>
+  </section>
+
+  <!-- ============================= 8. VERIFICATION ============================= -->
+  <section class="slide" data-title="Verification">
+    <h2>Verification, and what was not checked</h2>
+    <div class="table-wrap">
+    <table>
+      <tr><th>Command</th><th>Before</th><th>After</th></tr>
+      <tr><td><code>make criteria</code></td><td>non-zero, <code>invalid choice</code></td><td>exit 0, prints the table or the hint</td></tr>
+      <tr><td><code>uv run bayline build</code></td><td>14 files changed to <code>:dev</code></td><td>no file changed</td></tr>
+      <tr><td><code>bayline lgate</code></td><td>23 of 23 pass</td><td>23 of 23 pass</td></tr>
+      <tr><td><code>pytest -q</code></td><td>171 passed, 1 skipped</td><td>176 passed, 1 skipped</td></tr>
+      <tr><td><code>bayline lint</code></td><td>0 findings</td><td>0 findings</td></tr>
+    </table>
+    </div>
+    <div class="card warn">
+      <p><strong>Not verified.</strong> No Docker daemon was present in the build container, so
+      <code>make image</code>, <code>make gate</code>, and <code>harbor run</code> were not run.
+      Neither fix touches those paths. The issues and the pull requests stay as drafts; nothing was
+      filed on <code>traceroot-ai/personal-agent-bench</code>.</p>
+    </div>
+    <div class="card sage">
+      <p>The 5 new tests join the 171 existing tests. Run <code>./verify.sh</code> to repeat the whole
+      proof against a fresh clone.</p>
+    </div>
+  </section>
+
+  <!-- ============================= 9. APPLY ============================= -->
+  <section class="slide" data-title="Apply">
+    <h2>Apply and reproduce</h2>
+    <h3>Both patches, from a fresh clone</h3>
+    <pre>PATCH_DIR=/path/to/bug-reports-personal-agent-bench/patches
+git clone https://github.com/traceroot-ai/personal-agent-bench
+cd personal-agent-bench
+git checkout deb7790fd86ebe93ec8b0a83ab65f470727988c8
+git am "$PATCH_DIR/0001-fix-criteria-subcommand.patch"
+git am "$PATCH_DIR/0002-fix-world-image-default.patch"
+uv sync
+make criteria                                    # exit 0
+uv run bayline build && git status --short tasks  # no output</pre>
+    <h3>Or run the one-command proof</h3>
+    <pre>./verify.sh        # clones, shows both defects, applies both patches, runs the tests</pre>
+    <h3>What the package holds</h3>
+    <div class="table-wrap">
+    <table>
+      <tr><th>Path</th><th>Purpose</th></tr>
+      <tr><td><code>index.html</code></td><td>This deck</td></tr>
+      <tr><td><code>verify.sh</code></td><td>One command that proves both defects and both fixes</td></tr>
+      <tr><td><code>vendor/mermaid.min.js</code></td><td>The vendored diagram renderer, so the deck works offline</td></tr>
+      <tr><td><code>patches/0001-*.patch</code></td><td>Fix 1, as a <code>git am</code> patch</td></tr>
+      <tr><td><code>patches/0002-*.patch</code></td><td>Fix 2, as a <code>git am</code> patch</td></tr>
+      <tr><td><code>patches/criteria.diff</code>, <code>patches/world-image.diff</code></td><td>Each fix as a plain diff</td></tr>
+      <tr><td><code>patches/combined.diff</code></td><td>Both changes as one <code>git apply</code> diff</td></tr>
+      <tr><td><code>ISSUE-1-criteria.md</code>, <code>ISSUE-2-world-image.md</code></td><td>Paste-ready issue bodies</td></tr>
+      <tr><td><code>PR-1-criteria.md</code>, <code>PR-2-world-image.md</code></td><td>Pull-request bodies</td></tr>
+    </table>
+    </div>
+  </section>
+
+  <!-- ============================= 10. CLOSING ============================= -->
+  <section class="slide" data-title="Closing">
+    <div class="arch">
+      <div class="arch-rule"></div>
+      <h2>Two defects, two fixes, two patches</h2>
+      <p class="lead">The two defects stood between a contributor and the benchmark's own documented
+      commands. Both now work, and a regression test holds each fix in place.</p>
+      <p class="lead">
+        <a href="https://github.com/traceroot-ai/personal-agent-bench" target="_blank" rel="noopener">Repository</a> ·
+        Base <code>deb7790</code><br>
+        Fix 1 <code>fix/cli-criteria</code> · <code>eb6a6a2</code> ·
+        Fix 2 <code>fix/cli-world-image</code> · <code>7444522</code>
+      </p>
+      <p class="lead">Use <span class="kbd">&rarr;</span> and <span class="kbd">&larr;</span> to move
+      between slides, or press <strong>All slides</strong> to read and print the deck.</p>
+    </div>
+  </section>
+
+</div>
+
+<div class="foot">
+  <button id="prev" aria-label="Previous slide">&larr; Back</button>
+  <button id="next" aria-label="Next slide">Next &rarr;</button>
+  <div class="bar"><i id="bar"></i></div>
+  <span class="counter" id="counter">1 / 10</span>
+</div>
+
+<script src="vendor/mermaid.min.js"></script>
+<script>
+  const slides = Array.from(document.querySelectorAll(".slide"));
+  const counter = document.getElementById("counter");
+  const bar = document.getElementById("bar");
+  const prevBtn = document.getElementById("prev");
+  const nextBtn = document.getElementById("next");
+  let i = 0;
+  const rendered = new WeakSet();
+
+  // An "All slides" toggle in the footer.
+  const foot = document.querySelector(".foot");
+  const allBtn = document.createElement("button");
+  allBtn.id = "toggle-all";
+  allBtn.textContent = "All slides";
+  allBtn.setAttribute("aria-label", "Show all slides");
+  foot.insertBefore(allBtn, counter);
+
+  // A Copy button on every code block.
+  document.querySelectorAll("pre").forEach((pre) => {
+    const wrap = document.createElement("div");
+    wrap.className = "pre-wrap";
+    pre.parentNode.insertBefore(wrap, pre);
+    wrap.appendChild(pre);
+    const btn = document.createElement("button");
+    btn.className = "copy-btn";
+    btn.type = "button";
+    btn.textContent = "Copy";
+    btn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(pre.textContent);
+        btn.textContent = "Copied";
+        setTimeout(() => { btn.textContent = "Copy"; }, 1400);
+      } catch (e) {
+        btn.textContent = "Select manually";
+      }
+    });
+    wrap.appendChild(btn);
+  });
+
+  // A missing vendor/mermaid.min.js must never break navigation.
+  const hasMermaid = typeof window.mermaid !== "undefined";
+  if (hasMermaid) {
+    window.mermaid.initialize({
+      startOnLoad: false,
+      theme: "base",
+      flowchart: { curve: "basis", nodeSpacing: 40, rankSpacing: 44, padding: 14 },
+      themeVariables: {
+        fontFamily: "Arial, Helvetica, sans-serif",
+        fontSize: "20px",
+        primaryColor: "#F3EADB",
+        primaryTextColor: "#000000",
+        primaryBorderColor: "#16120E",
+        lineColor: "#2E4A6B",
+        secondaryColor: "#C98A2B",
+        tertiaryColor: "#FBF6EC"
+      }
+    });
+  }
+
+  async function renderMermaid(root) {
+    if (!hasMermaid) return;
+    for (const node of root.querySelectorAll(".mermaid")) {
+      if (rendered.has(node)) continue;
+      rendered.add(node);
+      const src = node.textContent.trim();
+      try {
+        const { svg } = await window.mermaid.render("mmd-" + Math.random().toString(36).slice(2), src);
+        node.innerHTML = svg;
+      } catch (e) {
+        node.innerHTML = "<pre>Diagram error: " + e.message + "</pre>";
+      }
+    }
+  }
+
+  function show(n) {
+    document.body.classList.remove("show-all");
+    allBtn.textContent = "All slides";
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((s, k) => s.classList.toggle("active", k === i));
+    counter.textContent = (i + 1) + " / " + slides.length;
+    bar.style.width = (slides.length > 1 ? (i / (slides.length - 1)) * 100 : 100) + "%";
+    prevBtn.disabled = i === 0;
+    nextBtn.disabled = i === slides.length - 1;
+    history.replaceState(null, "", "#" + (i + 1));
+    window.scrollTo(0, 0);
+    renderMermaid(slides[i]);
+  }
+
+  function setAllMode(on) {
+    document.body.classList.toggle("show-all", on);
+    allBtn.textContent = on ? "Slide view" : "All slides";
+    if (on) {
+      slides.forEach((s) => s.classList.add("active"));
+      renderMermaid(document);
+      counter.textContent = "all / " + slides.length;
+      bar.style.width = "100%";
+      prevBtn.disabled = true;
+      nextBtn.disabled = true;
+      history.replaceState(null, "", "#all");
+    } else {
+      show(i);
+    }
+  }
+
+  prevBtn.addEventListener("click", () => show(i - 1));
+  nextBtn.addEventListener("click", () => show(i + 1));
+  allBtn.addEventListener("click", () => setAllMode(!document.body.classList.contains("show-all")));
+
+  window.addEventListener("keydown", (e) => {
+    if (document.body.classList.contains("show-all")) return;
+    if (e.target.closest("button, a, input, textarea")) return;
+    if (e.key === "ArrowRight" || e.key === "PageDown" || (e.key === " " && !e.shiftKey)) {
+      e.preventDefault(); show(i + 1);
+    } else if (e.key === "ArrowLeft" || e.key === "PageUp" || (e.key === " " && e.shiftKey)) {
+      e.preventDefault(); show(i - 1);
+    } else if (e.key === "Home") {
+      e.preventDefault(); show(0);
+    } else if (e.key === "End") {
+      e.preventDefault(); show(slides.length - 1);
+    }
+  });
+
+  // Advance only on a background click. A click inside a code block, a table, a link, a button, or a
+  // text selection must not flip the slide.
+  document.addEventListener("click", (e) => {
+    if (document.body.classList.contains("show-all")) return;
+    if (e.target.closest(".foot, pre, code, table, a, button, .mermaid")) return;
+    if ((window.getSelection().toString() || "").length > 0) return;
+    show(e.clientX > window.innerWidth / 2 ? i + 1 : i - 1);
+  });
+
+  // Print always carries rendered diagrams.
+  window.addEventListener("beforeprint", () => renderMermaid(document));
+
+  function syncFromHash() {
+    if (location.hash === "#all") {
+      setAllMode(true);
+    } else {
+      const idx = parseInt(location.hash.slice(1), 10);
+      show(Number.isFinite(idx) ? idx - 1 : 0);
+    }
+  }
+  window.addEventListener("hashchange", syncFromHash);
+  syncFromHash();
+  // Render the remaining diagrams after the first paint, so a later print has every SVG.
+  setTimeout(() => renderMermaid(document), 200);
+</script>
+</body>
+</html>

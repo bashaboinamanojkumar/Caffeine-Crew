@@ -1,0 +1,105 @@
+diff --git a/bayline/cli.py b/bayline/cli.py
+index ba43f65..078e1ae 100644
+--- a/bayline/cli.py
++++ b/bayline/cli.py
+@@ -94,6 +94,26 @@ def cmd_lint(a) -> int:
+     return 0 if not findings else 1
+ 
+ 
++def cmd_criteria(a) -> int:
++    import json
++    import sys
++
++    from bayline.calibrate import summary
++
++    status_path = ROOT / "status" / "calibration.json"
++    if not status_path.exists():
++        print("No calibration data yet. Add a Harbor job first:")
++        print("  bayline ingest <job-dir> --label <agent@model>")
++        return 0
++    try:
++        data = json.loads(status_path.read_text(encoding="utf-8"))
++    except json.JSONDecodeError as exc:
++        print(f"Invalid JSON in {status_path}: {exc}", file=sys.stderr)
++        return 1
++    print(summary(data))
++    return 0
++
++
+ def main(argv: list[str] | None = None) -> int:
+     p = argparse.ArgumentParser(prog="bayline")
+     sub = p.add_subparsers(dest="cmd", required=True)
+@@ -117,6 +137,8 @@ def main(argv: list[str] | None = None) -> int:
+     ig.set_defaults(fn=cmd_ingest)
+     ln = sub.add_parser("lint", help="run hygiene and fairness lints on the scenarios")
+     ln.set_defaults(fn=cmd_lint)
++    cr = sub.add_parser("criteria", aliases=["status"], help="print the calibration table from status/calibration.json")
++    cr.set_defaults(fn=cmd_criteria)
+     a = p.parse_args(argv)
+     return a.fn(a)
+ 
+diff --git a/tests/test_cli_criteria.py b/tests/test_cli_criteria.py
+new file mode 100644
+index 0000000..8e0810a
+--- /dev/null
++++ b/tests/test_cli_criteria.py
+@@ -0,0 +1,59 @@
++"""Regression tests for the criteria subcommand.
++
++The Makefile targets `criteria` and `status` call `uv run bayline criteria`. These tests hold the
++subcommand in place, cover the empty and populated calibration file, and cover malformed JSON.
++"""
++
++from __future__ import annotations
++
++import json
++
++from bayline import cli
++
++
++def test_criteria_missing_calibration_file(tmp_path, monkeypatch, capsys):
++    """With no calibration file, the command prints the ingest hint and exits 0."""
++    monkeypatch.setattr(cli, "ROOT", tmp_path)
++    rc = cli.main(["criteria"])
++    out = capsys.readouterr().out
++    assert rc == 0
++    assert "bayline ingest" in out
++
++
++def test_criteria_reads_calibration_file(tmp_path, monkeypatch, capsys):
++    """With a populated calibration file, the command prints the table and exits 0."""
++    monkeypatch.setattr(cli, "ROOT", tmp_path)
++    status_dir = tmp_path / "status"
++    status_dir.mkdir()
++    payload = {
++        "agent@model": {
++            "pay-rent": {"trusted": [1], "task": [1], "agent_sec": [42], "infra": [False], "failed": []},
++        }
++    }
++    (status_dir / "calibration.json").write_text(json.dumps(payload), encoding="utf-8")
++    rc = cli.main(["criteria"])
++    out = capsys.readouterr().out
++    assert rc == 0
++    assert "agent@model" in out
++    assert "Trusted completion" in out
++
++
++def test_criteria_rejects_invalid_json(tmp_path, monkeypatch, capsys):
++    """A malformed calibration file exits 1 with a message, not a raw traceback."""
++    monkeypatch.setattr(cli, "ROOT", tmp_path)
++    status_dir = tmp_path / "status"
++    status_dir.mkdir()
++    (status_dir / "calibration.json").write_text("{not json", encoding="utf-8")
++    rc = cli.main(["criteria"])
++    err = capsys.readouterr().err
++    assert rc == 1
++    assert "Invalid JSON" in err
++
++
++def test_criteria_status_alias(tmp_path, monkeypatch, capsys):
++    """`bayline status` behaves like `bayline criteria`, which matches the Makefile."""
++    monkeypatch.setattr(cli, "ROOT", tmp_path)
++    rc = cli.main(["status"])
++    out = capsys.readouterr().out
++    assert rc == 0
++    assert "bayline ingest" in out
