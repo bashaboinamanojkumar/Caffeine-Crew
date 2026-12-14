@@ -37,7 +37,7 @@ const T = [
   ['T26', 'gyms-integration branch', 'Built: seven errand gyms, a deterministic judge, browser traps (from personal-agent-gyms 8291dd7). Awaiting the team lead\'s approval to merge.', 15, [], 'devops', 'P1', 'polish', '', 'review'],
   // Waiting
   ['T3', 'Waiting: live smol run + trace link', 'Needs a human with the app token. Not verified yet; trace links were checked locally only.', 10, ['T2'], 'devops', 'P0', 'demo', 'A', 'todo'],
-  ['T27', 'Held-out bench tasks: replay offline', 'Published at 16:11 (bench deb7790): pay-electric-bill, run-weekly-bills, pay-contractor-usdc, handle-card-fraud-alert, cancel-converted-trial, book-board-meeting. Adding offline replays of the payment traps to ./eval.sh bench; Harbor runs pay-electric-bill first.', 30, [], 'agent', 'P1', 'polish', '', 'doing'],
+  ['T27', 'Held-out bench tasks: replayed offline', 'Published at 16:11 (bench PR #7). Replays of the two bill tasks: pay-electric-bill 2/3, run-weekly-bills 3/3; ./eval.sh bench 18/24, 20/24 pinned. Not a bench score. Landing from feature/bench-heldout (ab8c03b).', 30, [], 'agent', 'P1', 'polish', '', 'review'],
   // Next
   ['T28', 'Release v1.1.0 at the 16:30 freeze', 'Everything that lands on main after v1.0.0.', 10, ['T24'], 'pitch', 'P0', 'submit', '', 'todo'],
   ['T16', '16:30 rehearsal + final video', '16:30-16:50. Use the deck (/slides/index.html) and the Bay Bank demo.', 20, ['T28'], 'pitch', 'P0', 'submit', 'C', 'todo'],

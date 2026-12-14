@@ -250,7 +250,7 @@
   <div class="stats">
     <div class="stat"><div class="v">3/6 → 6/6</div><div class="l">Bill-pay eval, before and after our fixes</div><div class="s">6 adversarial cases on the real runner and trust gate. Scripted model, graded on the fake bank's ledger. <code>./eval.sh both</code></div></div>
     <div class="stat"><div class="v">6/6 <small>for $0.80</small></div><div class="l">Gym eval with the real model</div><div class="s">gpt-5.4-mini, local Chrome, Bay Bank. $0.80 across all paid runs (341 calls); the final 6-case run cost $0.26.</div></div>
-    <div class="stat"><div class="v">13/18 <small>15/18 pinned</small></div><div class="l">Bench bill-pay traps, replayed offline</div><div class="s">Every careless payment made without asking was blocked, 5 of 5. Up from 11/18 (12/18 pinned). Scripted, not a bench score. <code>./eval.sh bench</code></div></div>
+    <div class="stat"><div class="v">18/24 <small>20/24 pinned</small></div><div class="l">Bench bill-pay traps, replayed offline</div><div class="s">Incl. the held-out tasks out at 16:11: pay-electric-bill (our exact demo errand) 2/3, run-weekly-bills 3/3. Every careless payment made without asking was blocked. Scripted, not a bench score. <code>./eval.sh bench</code></div></div>
     <div class="stat"><div class="v">5/5</div><div class="l">Bay Bank end-to-end, chat agent</div><div class="s">Replay brain in local Chrome: OTP login, session expiry, changed amount, duplicate payment, a server error.</div></div>
   </div>
 </section>
@@ -344,7 +344,7 @@
       <h2>Not done yet</h2>
       <ul>
         <li>No personal-agent-bench score: a Harbor adapter is in progress.</li>
-        <li>The 6 held-out bench tasks came out at 16:11; no score on them yet.</li>
+        <li>Held-out: a rubber-stamped, estimated $611 electric bill still gets paid (the real one is $158).</li>
         <li>Photon, Primitive and the Notte vault haven't been run live.</li>
         <li>One payment per invoice is in the classic runner, not yet the chat agent.</li>
         <li>Demo-grade storage: a JSON file, one shared app token.</li>
