@@ -29,6 +29,8 @@ export const voiceConfig = () => ({
 export const VOICE_PROMPT =
   "You are the user's personal agent on a phone call. Replies come from the app. [caller={{system__caller_id}}] [call={{system__conversation_id}}]";
 export const VOICE_FIRST_MESSAGE = "Hi, it's your agent. What can I do for you?";
+/** Words the speech-to-text should expect (it heard "Stripe demo" as "Strathdamble" without them). */
+export const VOICE_KEYWORDS = ["Stripe", "Stripe demo", "Stripe demo store", "checkout.stripe.dev", "Bay Bank", "ParaBank", "electric bill", "Wallet"];
 
 const safeEq = (a: string, b: string) => {
   const x = Buffer.from(a);
@@ -214,15 +216,16 @@ export function voiceTurn(t: VoiceTurn, deps: InboundDeps = {}): Promise<string>
 }
 
 /** Said on the phone: run progress, questions, approvals and this turn's answer; not old replies. */
-const worthSaying = (e: ChatEvent, since: string) =>
-  e.at >= since || Boolean(e.runId || e.purchaseId) || e.kind === "ask" || e.kind === "handoff" || e.kind === "approval";
+const worthSaying = (e: ChatEvent, fresh: Set<string>) =>
+  fresh.has(e.id) || Boolean(e.runId || e.purchaseId) || e.kind === "ask" || e.kind === "handoff" || e.kind === "approval";
 
 async function runTurn(t: VoiceTurn, deps: InboundDeps): Promise<string> {
   const cfg = voiceConfig();
   confirmHeard(t);
   const from = t.caller ?? (cfg.allowBrowserTests ? getOwner(deps.userId).contacts.phones[0] : undefined);
   const text = normalizeSpeech(t.text);
-  const since = new Date().toISOString();
+  // This turn's own events are the ones logged after this one (by order: timestamps can tie).
+  const mark = read().chat.at(-1)?.id;
   let conversationId: string | undefined;
   let reply: string | undefined;
   if (!/[\p{L}\p{N}]/u.test(text)) {
@@ -240,7 +243,9 @@ async function runTurn(t: VoiceTurn, deps: InboundDeps): Promise<string> {
   }
   if (!conversationId) return reply ?? "Okay.";
   const evs = unheard(read(), getConversation(conversationId)!);
-  const lines = evs.filter((e) => worthSaying(e, since)).map(speakable).filter((s): s is string => Boolean(s));
+  const chat = read().chat;
+  const fresh = new Set(chat.slice(mark ? chat.findIndex((e) => e.id === mark) + 1 : 0).map((e) => e.id));
+  const lines = evs.filter((e) => worthSaying(e, fresh)).map(speakable).filter((s): s is string => Boolean(s));
   if (reply && !lines.some((l) => l.includes(reply!))) lines.push(reply === "On it." ? "On it. I'll tell you how it goes, and text you if I need your OK." : reply);
   const said = lines.join(" ").slice(0, 900) || (reply ? "Okay." : QUIET);
   const last = read().chat.filter((e) => e.conversationId === conversationId).at(-1);

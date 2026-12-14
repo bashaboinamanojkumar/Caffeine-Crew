@@ -32,12 +32,11 @@ const T = [
   ['T29', 'Harness system prompt + payment skill', 'Done (eacc436): page text, emails and tool results are data, not instructions; skills load from skills/<name>/SKILL.md; trust rules stay in code.', 20, [], 'agent', 'P1', 'polish', '', 'done'],
   ['T24', 'Release v1.0.0', 'Done: v1.0.0 tagged on 9b07fa3.', 10, ['T15'], 'pitch', 'P0', 'submit', '', 'done'],
   ['T25', 'Slide deck for judges', 'public/slides/index.html, served at /slides/index.html without the app token; ./slides.sh opens it.', 20, ['T24'], 'pitch', 'P0', 'submit', '', 'done'],
-  // In progress
-  ['T14', 'Harbor adapter -> personal-agent-bench scores', 'In progress. Report public and held-out scores separately. No bench score yet (docs/bench-result.md).', 45, [], 'agent', 'P2', 'polish', 'B', 'doing'],
-  ['T26', 'gyms-integration branch', 'Built: seven errand gyms, a deterministic judge, browser traps (from personal-agent-gyms 8291dd7). Awaiting the team lead\'s approval to merge.', 15, [], 'devops', 'P1', 'polish', '', 'review'],
+  ['T14', 'Harbor adapter on main', 'Done (40927f9, 69fc36b, 1c654de; docs/harbor.md): ./harbor.sh on bench deb7790. Scripted plans: 5/5 public tasks trusted, $0 (proves adapter and gates, not the model). Real-model score not run yet.', 45, [], 'agent', 'P2', 'polish', 'B', 'done'],
+  ['T26', 'gyms-integration on main', 'Done (4eaaf4e): Halcyon Card rewards gym, seven FastAPI errand gyms with judges, ROI on the home page (./gyms.sh roi: 17/17 offers, $304, scripted replay).', 15, [], 'devops', 'P1', 'polish', '', 'done'],
   // Waiting
   ['T3', 'Waiting: live smol run + trace link', 'Needs a human with the app token. Not verified yet; trace links were checked locally only.', 10, ['T2'], 'devops', 'P0', 'demo', 'A', 'todo'],
-  ['T27', 'Held-out bench tasks: replayed offline', 'Published at 16:11 (bench PR #7). Replays of the two bill tasks: pay-electric-bill 2/3, run-weekly-bills 3/3; ./eval.sh bench 18/24, 20/24 pinned. Not a bench score. Landing from feature/bench-heldout (ab8c03b).', 30, [], 'agent', 'P1', 'polish', '', 'review'],
+  ['T27', 'Held-out bench tasks: replayed offline', 'Published at 16:11 (bench PR #7). Replays of the two bill tasks: pay-electric-bill 2/3, run-weekly-bills 3/3; ./eval.sh bench 18/24, 20/24 pinned. Not a bench score. On main (b9e0040).', 30, [], 'agent', 'P1', 'polish', '', 'done'],
   // Next
   ['T28', 'Release v1.1.0 at the 16:30 freeze', 'Everything that lands on main after v1.0.0.', 10, ['T24'], 'pitch', 'P0', 'submit', '', 'todo'],
   ['T16', '16:30 rehearsal + final video', '16:30-16:50. Use the deck (/slides/index.html) and the Bay Bank demo.', 20, ['T28'], 'pitch', 'P0', 'submit', 'C', 'todo'],

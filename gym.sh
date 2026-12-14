@@ -59,5 +59,6 @@ case "$cmd" in
     docker run --rm --network none "$IMAGE" ./node_modules/.bin/vitest run tests/gym.test.ts
     ;;
   knobs) sed -n '/^\/\/ Scenario knobs/,/^\/\/ State lives/p' lib/gym/bank.ts | sed 's#^// ##' ;;
+  -h|--help|help) sed -n '2,14p' "$0" ;;
   *) sed -n '2,14p' "$0"; exit 1 ;;
 esac

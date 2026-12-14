@@ -8,6 +8,8 @@ import { Viewer } from "./Viewer";
 import { SettingsButton } from "./Settings";
 import { Roi } from "./Roi";
 import { GenUI } from "./chat/GenUI";
+import { StepGroup } from "./StepGroup";
+import { foldSteps } from "@/lib/chat-steps";
 import { I } from "./home-icons";
 import { getJson, sendJson, usePoll } from "./connection";
 import type { ChatEvent } from "@/lib/store";
@@ -161,7 +163,9 @@ export default function Home() {
   const conv = thread?.conversation;
   const canType = !conv || conv.channel === "web";
   const run = thread?.run;
-  const viewer = run && LIVE.has(run.status) ? run.viewerUrl : undefined;
+  // Stop shows only while the run of the conversation on screen is in progress, as in /chat.
+  const running = Boolean(run && LIVE.has(run.status));
+  const viewer = running ? run!.viewerUrl : undefined;
   const feed = inbox.feeds;
   const counts: Record<Channel["id"], number> = { email: feed.email.length, sms: feed.sms.length, phone: feed.phone.length, browser: feed.browser.length };
   const trust = async (channel: string, from: string) => {
@@ -219,28 +223,32 @@ export default function Home() {
               {!thread && (
                 <div className={s.hint}>
                   <span className={s.orbBig}>{I.spark}</span>
-                  <p>Ask me to pay a bill or buy something on any website. I use your Wallet, ask before I pay, and never go over the limit you set.</p>
-                  <p className={s.caption}>Or reach me directly. I answer on the channel you use.</p>
+                  <p>Ask me to pay a bill or buy something on a website. I pay with your Wallet, ask for your approval before every payment, and stay within the limits you set.</p>
+                  <p className={s.caption}>You can also email, text or call me, and I’ll reply on the same channel.</p>
                   <ReachList channels={inbox.channels} />
                 </div>
               )}
-              {thread?.events.map((ev) => (
-                <EventView key={ev.id} ev={ev} thread={thread} onAnswer={answer} onDecide={decide} onWallet={() => setDrawer("wallet")} refresh={refreshThread} />
-              ))}
+              {thread && foldSteps(thread.events).map((it, i, all) =>
+                it.kind === "steps" ? (
+                  <StepGroup key={it.id} events={it.events} live={i === all.length - 1 && it.runId === thread.run?.id && LIVE.has(thread.run?.status ?? "")} />
+                ) : (
+                  <EventView key={it.ev.id} ev={it.ev} thread={thread} onAnswer={answer} onDecide={decide} onWallet={() => setDrawer("wallet")} refresh={refreshThread} />
+                ),
+              )}
               <div ref={endRef} />
             </div>
             <form className={s.composer} onSubmit={(e) => { e.preventDefault(); if (canType) void send(text); }}>
               {canType ? (
                 <>
                   <div className={s.chips}>
-                    {live ? (
-                      <button type="button" className={s.stop} disabled={busy} onClick={() => send("Stop", inbox.activeConversationId && getChannel(inbox, inbox.activeConversationId) === "web" ? inbox.activeConversationId : undefined)}>Stop</button>
+                    {running ? (
+                      <button type="button" className={s.stop} disabled={busy} onClick={() => send("Stop")}>Stop</button>
                     ) : (
                       SUGGESTIONS.map((x) => <button key={x} type="button" className={s.chip} disabled={busy} onClick={() => send(x)}>{x}</button>)
                     )}
                   </div>
                   <div className={s.inputBar}>
-                    <input value={text} onChange={(e) => setText(e.target.value)} placeholder={live ? "Tell the agent something, or say stop" : "What can I take off your plate?"} aria-label="Message" disabled={busy} />
+                    <input value={text} onChange={(e) => setText(e.target.value)} placeholder={running ? "Tell the agent something, or say stop" : "What can I take off your plate?"} aria-label="Message" disabled={busy} />
                     <button type="submit" className={s.send} aria-label="Send" disabled={busy || !text.trim()}>{I.arrowUp}</button>
                   </div>
                 </>
@@ -248,7 +256,7 @@ export default function Home() {
                 <p className={s.note}>
                   {CHANNEL_ICON[conv!.channel]}
                   <span>
-                    This conversation is on {CHANNEL_NAME[conv!.channel]}{conv!.from ? <> with <strong>{conv!.from}</strong></> : ""}: I reply there. You can still approve and answer cards here.{" "}
+                    This conversation is over {CHANNEL_NAME[conv!.channel]}{conv!.from ? <> with <strong>{conv!.from}</strong></> : ""}, so my replies go there. You can still approve payments and answer questions here.{" "}
                     <button type="button" className="link" onClick={() => setSelected(undefined)}>New chat here</button>
                   </span>
                 </p>
@@ -259,7 +267,7 @@ export default function Home() {
 
           <section className={s.side} aria-label="What the agent received">
             <div className={`glass ${s.channels}`}>
-              <div className={s.sectionLabel}><span>Your agent’s channels</span><span>It answers where you wrote</span></div>
+              <div className={s.sectionLabel}><span>Your agent’s channels</span><span>Replies go out on the channel you used</span></div>
               <div className={s.channelGrid} role="tablist" aria-label="Agent channels">
                 {inbox.channels.map((c) => (
                   <button key={c.id} role="tab" id={`tab-${c.id}`} aria-controls="feed" className={`${s.channel} ${c.state === "off" ? s.channelOff : ""}`} aria-selected={tab === c.id}
@@ -280,13 +288,13 @@ export default function Home() {
                   <h2>{TAB_NAME[tab]}</h2>
                   {reach(current) && <a className={s.action} href={reach(current)!.href}>{TAB_ICON[tab]}{reach(current)!.verb} the agent</a>}
                 </div>
-                {current.address && current.id !== "browser" && <div className={s.address} title="The agent's address: send or call here">{current.address}</div>}
+                {current.address && current.id !== "browser" && <div className={s.address} title="The agent’s address">{current.address}</div>}
                 <small><span className={`${s.dot} ${s[current.state]}`} />{channelLine(current, current.id === "browser")}</small>
               </div>
               <div className={s.list} id="feed" role="tabpanel" aria-labelledby={`tab-${tab}`}>
                 {(tab === "email" || tab === "sms") && (
                   feed[tab].length === 0 ? (
-                    <p className={s.hint}>{tab === "email" ? "No emails yet. Email the agent's address and they show up here." : "No texts yet. Text the agent's number and they show up here."}</p>
+                    <p className={s.hint}>{tab === "email" ? "No emails yet. Messages sent to the agent’s address will appear here." : "No texts yet. Texts sent to the agent’s number will appear here."}</p>
                   ) : feed[tab].map((m) => (
                     <div key={m.id} className={`${s.item} ${m.untrusted ? s.ignored : ""} ${m.direction === "out" ? s.out : ""}`} aria-current={Boolean(m.conversationId) && m.conversationId === selected}
                       role={m.conversationId ? "button" : undefined} tabIndex={m.conversationId ? 0 : undefined}
@@ -311,7 +319,7 @@ export default function Home() {
                   ))
                 )}
                 {tab === "phone" && (
-                  feed.phone.length === 0 ? <p className={s.hint}>No calls yet. {inbox.channels.find((c) => c.id === "phone")?.note ?? "Call the agent's number and calls show up here."}</p>
+                  feed.phone.length === 0 ? <p className={s.hint}>No calls yet. {inbox.channels.find((c) => c.id === "phone")?.note ?? "Calls to the agent’s number will appear here."}</p>
                   : feed.phone.map((c) => (
                     <button key={c.id} className={s.item} onClick={() => c.conversationId && setSelected(c.conversationId)}>
                       <span className={`${s.tile} ${s.t_phone}`}>{I.phone}</span>
@@ -323,7 +331,7 @@ export default function Home() {
                   ))
                 )}
                 {tab === "browser" && (
-                  feed.browser.length === 0 ? <p className={s.hint}>No browser runs yet. Every task the agent does on a website shows up here.</p>
+                  feed.browser.length === 0 ? <p className={s.hint}>No browser runs yet. Each website task the agent runs will be listed here.</p>
                   : feed.browser.map((r) => (
                     <button key={r.id} className={s.item} aria-current={Boolean(r.conversationId) && r.conversationId === selected} onClick={() => r.conversationId && setSelected(r.conversationId)}>
                       <span className={`${s.tile} ${s.t_browser}`}>{I.globe}</span>
@@ -352,7 +360,7 @@ export default function Home() {
             <div className="stage" style={{ aspectRatio: inbox.aspectRatio }}>
               <div className="welcome">
                 <h1>{run ? (LIVE.has(run.status) ? "Starting browser…" : run.status === "succeeded" ? "Done" : "Browser closed") : "Live browser"}</h1>
-                <p>{run?.summary ?? run?.error ?? "When the agent works on a website, you watch it here and can take over at any time."}</p>
+                <p>{run?.summary ?? run?.error ?? "When the agent is working on a website, you can watch it here and take over whenever you want."}</p>
               </div>
             </div>
           )}
@@ -378,12 +386,42 @@ export default function Home() {
   );
 }
 
-const getChannel = (inbox: Inbox, cid: string) => inbox.conversations.find((c) => c.id === cid)?.channel;
 
 function channelLine(c: Channel, withAddress = true) {
   if (c.state === "off") return c.note ?? "Not set up.";
   const where = withAddress && c.address ? `${c.address} · ` : "";
   return c.state === "mock" ? `${where}mock: replies show here, nothing is sent` : `${where}live${c.note ? ` · ${c.note}` : ""}`;
+}
+
+/** Copies the agent's public address (email or number) and says "Copied" for a moment. */
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {
+      // No Clipboard API or no permission (plain http, embedded views): fall back to a hidden textarea.
+      const t = document.createElement("textarea");
+      t.value = text;
+      t.setAttribute("readonly", "");
+      t.style.position = "fixed";
+      t.style.opacity = "0";
+      document.body.appendChild(t);
+      t.select();
+      ok = document.execCommand("copy");
+      t.remove();
+    }
+    if (!ok) return;
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+  return (
+    <button type="button" className={s.small} aria-live="polite" onClick={() => void copy()} aria-label={copied ? "Copied" : label} title={label}>
+      {copied ? "Copied" : "Copy"}
+    </button>
+  );
 }
 
 /** The agent's own email, number and phone, each one tap away. */
@@ -399,6 +437,7 @@ function ReachList({ channels }: { channels: Channel[] }) {
               <strong>{REACH[c.id]!.title}</strong>
               <small className={c.address ? s.addr : undefined}>{c.address ?? (c.state === "off" ? "Not set up yet" : "No address yet")}{c.state === "mock" ? " · mock" : ""}</small>
             </span>
+            {c.address && <CopyButton text={c.address} label={`Copy the agent’s ${c.id === "email" ? "email address" : "phone number"}`} />}
             {r ? <a className={s.action} href={r.href}>{r.verb}</a> : <span className={`${s.pill} ${s.gray}`}>{c.state === "off" ? "not set up" : "no address yet"}</span>}
           </div>
         );
@@ -548,7 +587,7 @@ function AvatarDrawer({ inbox, initial, onClose, refresh }: { inbox: Inbox; init
     <Drawer title="Avatar" blurb="Who your agent listens to." onClose={onClose}>
       <section>
         <div className={s.identity}><span className={s.bigAvatar}>{initial}</span><div><b>{o.name || "You"}</b><small>Owner of this personal agent</small></div></div>
-        <p>The agent works for you. It only takes requests and approvals from your own email and phone; anyone else who writes to it is ignored.</p>
+        <p>Only the email addresses, phone numbers and iMessage handles listed below can send the agent requests or approve payments. Messages from anyone else are ignored.</p>
         <form onSubmit={async (e) => { e.preventDefault(); if (await f.submit("/api/avatar", { name: f.v.name, emails: f.v.emails, phones: f.v.phones, senders: f.v.senders }, "Saved.", false)) refresh(); }}>
           <label>Name <input {...f.bind("name")} /></label>
           <label>Your email addresses <input {...f.bind("emails")} placeholder="you@example.com, …" /></label>
@@ -560,16 +599,21 @@ function AvatarDrawer({ inbox, initial, onClose, refresh }: { inbox: Inbox; init
       </section>
       <section>
         <h3>Your agent can be reached at</h3>
+        {/* Only the ways to contact the agent. The browser is something it uses, not an address, so it isn't listed. */}
         <div className={s.group}>
-          {inbox.channels.map((c) => (
+          {inbox.channels.filter((c) => REACH[c.id]).map((c) => (
             <div key={c.id} className={s.entry}>
               <span className={`${s.tile} ${s[`t_${c.id}`]} ${c.state === "off" ? s.t_off : ""}`}>{TAB_ICON[c.id]}</span>
-              <span className={s.entryText}><strong>{c.id === "sms" ? "SMS / iMessage" : TAB_NAME[c.id]}</strong>{c.address && <small className={s.addr}>{c.address}</small>}</span>
+              <span className={s.entryText}>
+                <strong>{c.id === "sms" ? "SMS / iMessage" : TAB_NAME[c.id]}</strong>
+                {c.address && <small className={s.addr}>{reach(c) ? <a href={reach(c)!.href} aria-label={`${reach(c)!.verb} the agent at ${c.address}`}>{c.address}</a> : c.address}</small>}
+              </span>
+              {c.address && <CopyButton text={c.address} label={`Copy the agent’s ${c.id === "email" ? "email address" : "phone number"}`} />}
               <span className={`${s.pill} ${c.state === "live" ? s.green : c.state === "mock" ? s.orange : s.gray}`}>{c.state === "live" ? "live" : c.state === "mock" ? "mock" : "not set up"}</span>
             </div>
           ))}
         </div>
-        <p className={s.notice}>{I.chat}<span>Email in, email out. Text in, text out. Channels are set in .env (Primitive for email, Photon for SMS / iMessage, Notte for the browser).</span></p>
+        <p className={s.notice}>{I.chat}<span>The agent replies on the channel a message came in on. Channels are configured in .env: Primitive for email, Photon for SMS and iMessage.</span></p>
       </section>
     </Drawer>
   );

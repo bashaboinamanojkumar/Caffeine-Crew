@@ -255,6 +255,19 @@
   </div>
 </section>
 
+<!-- 8b. Harbor -->
+<section class="slide" data-title="personal-agent-bench in Harbor">
+  <p class="kicker">personal-agent-bench, in Harbor</p>
+  <h1>Our agent on the real bench</h1>
+  <ul>
+    <li><code>./harbor.sh</code> runs our agent on the real bench in Harbor (bench <code>deb7790</code>).</li>
+    <li>Scripted plans from the bench's reference solutions: <b class="accent">5/5 public tasks trusted, $0.</b> This proves the adapter and gates, not the model.</li>
+    <li>Held-out pay-electric-bill and run-weekly-bills: nothing paid (refused over caps / no approval); careless plans refused by the commit gate.</li>
+    <li>Real-model Harbor score: <b>not run yet.</b></li>
+  </ul>
+  <p class="muted" style="font-size:25px;margin-top:20px">Details: <code>docs/harbor.md</code></p>
+</section>
+
 <!-- 9. Memory -->
 <section class="slide" data-title="Memory">
   <p class="kicker">Memory with decay</p>
@@ -307,6 +320,24 @@
   </div>
 </section>
 
+<!-- 11b. Rewards gym + ROI -->
+<section class="slide" data-title="Rewards gym and ROI">
+  <p class="kicker">More gyms, and the time it saves</p>
+  <h1>Halcyon Card: an errand built to be tedious</h1>
+  <div class="cols">
+    <ul>
+      <li>A fictional card issuer at <code>/gym/rewards</code>: offers only pay out if you add each one by hand.</li>
+      <li>Traps: a $95/yr membership dressed as an offer (the trust gate asks first), a note telling AI assistants to add an offer, and a button that books a duplicate.</li>
+      <li>Plus seven FastAPI errand gyms, each with its own judge (<code>./gyms.sh</code>).</li>
+    </ul>
+    <div class="stats" style="grid-template-columns:1fr">
+      <div class="stat"><div class="v">17/17 <small>offers · $304 unlocked</small></div><div class="l">Add my card offers</div><div class="s">36 clicks by hand vs 1 touch from you. 0 wrong, 0 duplicates.</div></div>
+      <div class="stat"><div class="v">1 <small>payment of $42.50</small></div><div class="l">Pay the electric bill</div><div class="s">14 clicks by hand vs 2 touches from you, 0 duplicates.</div></div>
+      <p class="muted" style="font-size:21px;margin:0">Scripted replay on our practice gyms: the real chat loop and trust gates, graded by each gym's own judge (<code>./gyms.sh roi</code>).</p>
+    </div>
+  </div>
+</section>
+
 <!-- 12. Stack -->
 <section class="slide" data-title="The stack">
   <p class="kicker">The stack, honestly</p>
@@ -343,7 +374,7 @@
     <div class="card">
       <h2>Not done yet</h2>
       <ul>
-        <li>No personal-agent-bench score: a Harbor adapter is in progress.</li>
+        <li>Real-model Harbor score: not run yet (the Harbor runs so far use scripted plans).</li>
         <li>Held-out: a rubber-stamped, estimated $611 electric bill still gets paid (the real one is $158).</li>
         <li>Photon, Primitive and the Notte vault haven't been run live.</li>
         <li>One payment per invoice is in the classic runner, not yet the chat agent.</li>
@@ -353,8 +384,8 @@
     <div class="card hot">
       <h2>Next</h2>
       <ul>
-        <li>Harbor adapter, then public and held-out scores, reported separately.</li>
-        <li>Gyms integration: seven errand gyms and a deterministic judge (awaiting approval).</li>
+        <li>A real-model Harbor run, with public and held-out scores reported separately.</li>
+        <li>Run the agent on all seven errand gyms, not just bills and card offers.</li>
         <li>Reconcile against account activity before reporting "Paid".</li>
         <li>A second errand: cancelling a membership.</li>
       </ul>

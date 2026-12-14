@@ -6,6 +6,8 @@ import { SettingsButton } from "../Settings";
 import { sendJson, usePoll } from "../connection";
 import { Viewer } from "../Viewer";
 import { GenUI } from "./GenUI";
+import { StepGroup } from "../StepGroup";
+import { foldSteps } from "@/lib/chat-steps";
 import type { ChatEvent } from "@/lib/store";
 import s from "./chat.module.css";
 
@@ -107,7 +109,10 @@ export default function ChatPage() {
           <div className="bar"><span className="title">Chat</span></div>
           <div className={s.log} aria-live="polite">
             {state.events.length === 0 && <p className={s.hint}>Try “Pay my electric bill” or “Add all my card offers”.</p>}
-            {state.events.map((ev) => {
+            {foldSteps(state.events).map((it, i, all) => {
+              if (it.kind === "steps")
+                return <StepGroup key={it.id} events={it.events} live={i === all.length - 1 && it.runId === run?.id && LIVE.has(run?.status ?? "")} />;
+              const ev = it.ev;
               if (ev.kind === "ask" || ev.kind === "handoff")
                 return (
                   <div key={ev.id} className={`${s.msg} ${s.agent}`}>

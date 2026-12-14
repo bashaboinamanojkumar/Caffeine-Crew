@@ -8,7 +8,7 @@ import { z } from "zod";
 import { notte } from "../notte";
 import { observe as traced, updateCurrentSpan } from "../tracing";
 import { read, update, now } from "../store";
-import { accountMismatch, isSensitiveLabel, pageMismatch } from "../trust/policy";
+import { accountMismatch, formMismatch, isSensitiveLabel, pageMismatch } from "../trust/policy";
 import { config } from "../config";
 import { consumeApproval, requestApproval } from "../trust/approvals";
 import { latestInboundEmails } from "../adapters/primitive";
@@ -130,7 +130,10 @@ async function gate(ctx: ToolCtx, ref: string, operation: string) {
   const approval = read().approvals.find((a) => a.runId === ctx.runId && a.status === "approved" && !a.used);
   if (!approval) return verdict(`"${label}" commits a payment or an irreversible change. Call request_approval first, then click it again.`);
   const page = await pageWithValues(ctx);
-  const mismatch = pageMismatch(page, approval.payee, approval.amountUsd) ?? accountMismatch(page, approval.payee, config.trust.allowedPayees);
+  // The form being submitted must hold the approved amount, payee and (pinned) account, not just show them somewhere.
+  const { fields } = await refreshElements(ctx);
+  const mismatch =
+    formMismatch(fields, approval, config.trust) ?? pageMismatch(page, approval.payee, approval.amountUsd) ?? accountMismatch(page, approval.payee, config.trust.allowedPayees);
   if (mismatch)
     return verdict(`The page no longer matches what was approved ($${approval.amountUsd.toFixed(2)} to ${approval.payee}): ${mismatch}`, approval.id);
   if (consumeApproval(ctx.runId)) return verdict(undefined, approval.id);

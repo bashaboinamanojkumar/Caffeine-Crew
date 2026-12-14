@@ -10,9 +10,12 @@
 #   (npm run dev) or right here in the terminal.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+case "${1:-}" in -h|--help|help) sed -n '2,10p' "$0"; exit 0 ;; esac
 CHORE="${1:-pay-electric-bill}"
 SMOLVM="${SMOLVM:-$(command -v smolvm || echo "$HOME/.local/bin/smolvm")}"
-[ -f .env ] && { set -a; . ./.env; set +a; }
+[ -x "$SMOLVM" ] || { echo "smolvm not found. Install it: curl -sSL https://smolmachines.com/install.sh | bash (see smol/README.md)"; exit 1; }
+if [ -f .env ]; then set -a; . ./.env; set +a; fi
+[ -n "${NOTTE_API_KEY:-}" ] || { echo "Set NOTTE_API_KEY in .env first."; exit 1; }
 mkdir -p .data
 
 host_of() { echo "$1" | sed -E 's#^[a-z]+://([^/:]+).*#\1#'; }

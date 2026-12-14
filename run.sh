@@ -95,6 +95,8 @@ case "$cmd" in
   cli)    exec npm "$@" ;;
   smol)   exec ./smol/run.sh "$@" ;;
 
+  -h|--help|help) sed -n '2,20p' "$0" ;;
+
   *)
     echo "Unknown command: $cmd"
     sed -n '2,20p' "$0"

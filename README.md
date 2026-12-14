@@ -11,41 +11,120 @@ A personal agent that does a real chore in a real browser, asks you before it sp
 
 The example chore pays a $42.50 electricity bill at **Bay Bank**, our own practice bank served by this app at `/gym/bank` (see [Chat agent and the Bay Bank gym](#chat-agent-and-the-bay-bank-gym)). The money is fake. [ParaBank](https://parabank.parasoft.com)'s public demo still works as an opt-in target (`CHAT_TARGET=parabank`). **Never point this at a real account or a real card.**
 
-## Quickstart (10 minutes)
+## Quickstart
 
-Needs Node 22+ (24 recommended). `npm run test:live` also needs Google Chrome installed locally (or `CHROME_PATH`).
+You need **Docker** and a `.env`. Everything runs through the `.sh` scripts in this repo; there's no npm to install.
+
+### 1. Prerequisites
 
 ```bash
-git clone https://github.com/nottelabs/hackathon-boilerplate && cd hackathon-boilerplate
-npm install
-cp .env.example .env        # set NOTTE_API_KEY and OPENAI_API_KEY
-npm run doctor              # checks keys; shows which sponsors are live vs mocked
-npm run dev                 # http://localhost:3000 (works on your phone on the same Wi-Fi)
+git clone https://github.com/bashaboinamanojkumar/Caffeine-Crew && cd Caffeine-Crew
+cp .env.example .env        # ./run.sh does this for you if .env is missing
 ```
 
-In the app:
+Which keys do what (put them in `.env`; never commit it):
 
-1. Select **Open browser**. Click inside the live view to take control. On Bay Bank, log in as `demo` / `demo1234`, or choose **Register** and create a demo user with fictional data.
-2. Once you see your accounts, select **Save login**. This closes the browser and saves your session to your Notte profile.
-3. Select **Run chore**. Watch the agent fill out the bill payment form. Review the amount and payee, then choose **Approve** or **Deny**.
-4. Review **Activity** and **What it learned**. Select **Run again** to reuse the login, or **Reconnect** to sign in again.
+| Key | Needed for |
+| --- | --- |
+| none | The app, Bay Bank (`/gym/bank`), the slides, and the offline evals (`./eval.sh`, `./gyms.sh`, `./harbor.sh`). Texts and email are mocked. |
+| `NOTTE_API_KEY` | The cloud browser: live view, saved logins, agent runs. Also `./vault-check.sh`. |
+| `OPENAI_API_KEY` | The model. Or `LLM_BASE_URL` + `LLM_API_KEY` (any OpenAI-compatible gateway), or `LLM_PROVIDER=anthropic` + `ANTHROPIC_API_KEY`. |
+| `APP_TOKEN` | A login secret. **Required** before `./tunnel.sh`; `./smol/cloud.sh` makes one for you. |
+| `SMOL_CLOUD_TOKEN` | `./smol/cloud.sh` (public deploy). |
+| `TRACEROOT_API_KEY`, `PHOTON_*`, `PRIMITIVE_*`, `ELEVENLABS_*` | Optional: traces, texts, email, phone calls. Empty means off or mocked. |
 
-### Browser size and controls
-
-Login and agent runs both use **1280 × 800** so the bank shows its full desktop layout. The live view scales to fit your window. On a laptop, activity and approvals sit alongside it. On a phone, scroll below the view for controls. For easier typing, choose **Open full screen**, rotate to landscape, then return to the app to save your login.
-
-To change the remote browser size, set both `NOTTE_VIEWPORT_WIDTH` and `NOTTE_VIEWPORT_HEIGHT` in `.env`, restart the app and start a new session. The viewer reads the same dimensions automatically. Resizing the local window only changes the display scale.
-
-### Terminal workflow
+### 2. Run locally
 
 ```bash
+./run.sh              # builds and starts the app in Docker, prints http://localhost:3000
+./run.sh logs         # follow the logs
+./run.sh stop         # stop it (the data volume is kept)
+```
+
+`PORT` in `.env` changes the port. If `APP_TOKEN` is set, open `http://localhost:3000/?token=<APP_TOKEN>` once and a cookie keeps you logged in.
+
+With `NOTTE_API_KEY` and a model key, in the app:
+
+1. Type **pay my electric bill, up to $50** in the chat. The agent opens a browser on Bay Bank (the live view is on the right). When it needs a login or a code, a form shows up in the chat. The demo login is `demo` / `demo1234`. You can also click into the live view to take over.
+2. Before it pays, an approval card shows the amount and payee. Choose **Approve** or **Deny**.
+3. To see what it remembered, open the gear icon and go to **Memory**. The older connect-then-run page is at `/classic`.
+
+Notte's cloud browser can't reach `localhost`, so for agent runs on Bay Bank, put the app on a public URL first: use `./tunnel.sh` (step 4) and set `APP_URL`.
+
+### 3. Try the demo with no keys
+
+- **Bay Bank by hand.** `./run.sh`, then open `http://localhost:3000/gym/bank` and log in as `demo` / `demo1234`. It's a fake bank with fake money. `./gym.sh reset` puts the demo customer back, and `./gym.sh knobs` lists the edge cases (texted code, expired session, a changed amount, duplicates, 500s).
+- **The agent, offline, in Docker.** `./eval.sh both` runs the real runner and trust gate with a scripted model against a fake bank, with no network. `./gyms.sh roi` runs the chat agent with the rule-based replay brain on the card-offers and bill-pay gyms.
+- **No model key.** Add `CHAT_BRAIN=replay` to `.env` and run `./run.sh` again. A rule-based brain that only knows Bay Bank replaces the model. It still drives Notte's browser, so it needs `NOTTE_API_KEY` and a public `APP_URL` (step 4). `CHAT_BROWSER=local` (your own Chrome, no Notte) only works outside Docker; see [Developer setup](#developer-setup-node).
+
+### 4. Run on a Cloudflare tunnel
+
+A tunnel makes the app public, so `./tunnel.sh` **refuses to start unless `APP_TOKEN` is set** and the running app actually asks for it.
+
+```bash
+echo "APP_TOKEN=$(openssl rand -hex 16)" >> .env
+./run.sh stop && ./run.sh    # restart so the app picks up APP_TOKEN
+./tunnel.sh                  # prints https://<random>.trycloudflare.com
+```
+
+- Log in once at `https://<tunnel>/?token=<APP_TOKEN>`.
+- Set `APP_URL=https://<tunnel>` in `.env` and run `./run.sh` again. Messages, webhooks and Notte's cloud browser (for Bay Bank) all use that URL. The tunnel keeps running.
+- **Open by design**, with no token: `/gym/*` (fake banks, so the cloud browser can reach them), `/slides/`, `/api/health`, and the webhooks (`/api/photon/`, `/api/primitive/`, `/api/voice/`), which check their own signatures.
+- `./tunnel.sh` uses `cloudflared` if it's installed. Otherwise it runs the official `cloudflare/cloudflared` image in Docker, pointed at `host.docker.internal:<PORT>`.
+- A quick tunnel gets a new URL every time it starts. If you want a fixed hostname, you can use a named tunnel instead. It needs a Cloudflare account and a domain:
+
+  ```bash
+  cloudflared tunnel login                                   # once
+  cloudflared tunnel create caffeine-crew
+  cloudflared tunnel route dns caffeine-crew agent.example.com
+  cloudflared tunnel run --url http://localhost:3000 caffeine-crew
+  ```
+
+  The same rule applies: set `APP_TOKEN` first.
+
+### 5. Deploy to smol
+
+```bash
+./smol/cloud.sh plan      # what would be sent, secrets hidden; calls nothing
+./smol/cloud.sh           # deploy: public HTTPS URL, keys stored as smol credentials, APP_TOKEN generated
+./smol/cloud.sh open      # open it, logged in
+./smol/run.sh pay-electric-bill   # one chore in a local smol microVM (needs smolvm; see smol/README.md)
+```
+
+### 6. Evals and checks
+
+```bash
+./eval.sh both            # bill-pay eval, before vs after the fix, offline (evals/bill-pay/RESULTS.md)
+./eval.sh bench           # personal-agent-bench payment traps replayed offline (not a bench score)
+./eval.sh test            # every unit test, in Docker
+./gym.sh test             # Bay Bank tests
+./gyms.sh                 # the errand gyms on :8710; ./gyms.sh solve grades the reference solutions
+./harbor.sh pay-rent      # personal-agent-bench through Harbor, scripted brain (docs/harbor.md)
+./vault-check.sh          # LIVE: Notte vault round trip, needs NOTTE_API_KEY (about 12 API calls)
+./slides.sh               # open the deck (also at /slides/index.html)
+```
+
+Every script takes `--help`.
+
+### Developer setup (Node)
+
+This is only for working on the code. It needs Node 22+ (24 recommended).
+
+```bash
+npm install
+npm run dev                  # http://localhost:3000, live reload (or ./run.sh dev, in Docker)
+npm run typecheck && npm test
+npm run doctor               # checks keys; shows which sponsors are live vs mocked
 npm run connect -- pay-electric-bill   # prints a live-view URL; log in from any device, press Enter
 npm run chore -- pay-electric-bill     # approve with y/N in the terminal, or in the web app
-npm run eval -- pay-electric-bill 3    # 3 runs in a row: success, steps, time, lessons used
-                                       # (each paid run counts toward MAX_DAILY_USD; raise it for long evals)
-./smol/run.sh pay-electric-bill        # same chore inside a smol microVM (see smol/README.md)
-./smol/cloud.sh                        # deploy the web app to a smol cloud machine with a public URL
+npm run eval -- pay-electric-bill 3    # 3 runs: success, steps, time, lessons (each paid run counts toward MAX_DAILY_USD)
+npm run test:live            # live e2e against Notte production (needs Chrome locally, or CHROME_PATH)
+CHAT_BROWSER=local CHAT_BRAIN=replay APP_URL=http://localhost:3190 npx next dev --webpack --port 3190   # no keys: local Chrome + replay brain
 ```
+
+### Browser size
+
+Login and agent runs both use **1280 × 800**, so the bank shows its full desktop layout. The live view scales to fit your window. On a phone, scroll below the view for the controls. For easier typing, choose **Open full screen** and rotate to landscape. To change the remote browser size, set both `NOTTE_VIEWPORT_WIDTH` and `NOTTE_VIEWPORT_HEIGHT` in `.env`, restart the app and start a new session.
 
 ## How it works
 
@@ -99,6 +178,7 @@ lib/tracing.ts          traceroot
 lib/llm.ts              pluggable model
 scripts/                chore, connect, eval, doctor, e2e-notte (live test)
 smol/                   run.sh (local microVM), cloud.sh (public deploy) + README
+*.sh                    run, tunnel, eval, gym, gyms, harbor, vault-check, slides (each takes --help)
 ```
 
 ## Add your own chore
@@ -117,7 +197,10 @@ See [`.env.example`](.env.example). Required: `NOTTE_API_KEY`, `OPENAI_API_KEY`.
 | `OPENAI_API_KEY`, `LLM_PROVIDER`, `LLM_MODEL`, `LLM_BASE_URL`, `LLM_API_KEY` | Model. Default `openai` / `gpt-5.4-mini`. `LLM_BASE_URL` = any OpenAI-compatible gateway |
 | `MAX_PER_PAYMENT_USD`, `MAX_DAILY_USD`, `ALLOWED_PAYEES`, `APPROVAL_TIMEOUT_SEC` | Hard limits, checked before a human is asked. `ALLOWED_PAYEES` is comma-separated; `Name#4471` also pins the payee's verified account, so a changed account is refused |
 | `BILL_INVOICE_ID` | Invoice id of the demo bill (default `bay-power-2026-12`). One payment per invoice: set a new id to pay the bill again in a rehearsal |
-| `APP_TOKEN` | Shared secret for the web app. Set it before you expose the app. Webhooks and `GET /api/health` stay open |
+| `APP_TOKEN` | Shared secret for the web app. Required by `./tunnel.sh`. `/gym/*`, `/slides/`, `GET /api/health` and the webhooks stay open |
+| `PORT` | Host port for `./run.sh` and `./tunnel.sh` (default 3000) |
+| `CHAT_BRAIN`, `CHAT_BROWSER`, `CHAT_TARGET` | `CHAT_BRAIN=replay`: rule-based brain, no model. `CHAT_BROWSER=local`: this machine's Chrome instead of Notte (Node setup only). `CHAT_TARGET=parabank`: ParaBank instead of Bay Bank |
+| `SMOL_CLOUD_TOKEN` | `./smol/cloud.sh` deploy (an `smk_` key) |
 | `NOTTE_VIEWPORT_*`, `NOTTE_PROXY_COUNTRY`, `NOTTE_PROXY_CITY` | Session viewport, sticky exit location |
 | `TRACEROOT_API_KEY`, `TRACEROOT_HOST_URL`, `TRACEROOT_GIT_REPO`, `TRACEROOT_GIT_REF` | Tracing |
 | `PHOTON_API_KEY`, `PHOTON_PROJECT_ID`, `PHOTON_WEBHOOK_SECRET`, `PHOTON_SPACE_ID` | Messaging. Empty = mock |
@@ -150,7 +233,7 @@ Everything is in [`lib/notte.ts`](lib/notte.ts) and [`lib/agent/tools.ts`](lib/a
 
 ### Photon · [photon.codes](https://photon.codes) · [dashboard](https://app.beta.photon.codes)
 
-[`lib/adapters/photon.ts`](lib/adapters/photon.ts) sends updates and approval requests. [`app/api/photon/webhook`](app/api/photon/webhook/route.ts) receives `message.received` (Standard Webhooks signature checked). Text the agent `pay the electric bill`, `status`, or `yes <id>` / `no <id>`. Webhooks need a public URL: tunnel the app and set `APP_TOKEN`.
+[`lib/adapters/photon.ts`](lib/adapters/photon.ts) sends updates and approval requests. [`app/api/photon/webhook`](app/api/photon/webhook/route.ts) receives `message.received` (Standard Webhooks signature checked). Text the agent `pay the electric bill`, `status`, or `yes <id>` / `no <id>`. Webhooks need a public URL: `./tunnel.sh` (needs `APP_TOKEN`) or `./smol/cloud.sh`.
 
 ### Primitive · [primitive.dev](https://primitive.dev)
 
@@ -165,7 +248,7 @@ Everything is in [`lib/notte.ts`](lib/notte.ts) and [`lib/agent/tools.ts`](lib/a
 | Criterion | Where |
 | --- | --- |
 | **Real chore end to end (30%)** | Pays a bill on a live demo bank: sign in once, then the agent fills the form, gets approval, pays, and the final page is checked. `npm run test:live` proves it against production. |
-| **Improvement and evals (25%)** | After each run the agent reads its trace and writes lessons for the next one. `npm run eval -- <chore> N` prints success, steps, time and lessons used per run. Plug in [personal-agent-bench](https://github.com/traceroot-ai/personal-agent-bench) for a graded score. |
+| **Improvement and evals (25%)** | After each run the agent reads its trace and writes lessons for the next one. `npm run eval -- <chore> N` prints success, steps, time and lessons used per run. `./harbor.sh` runs it on [personal-agent-bench](https://github.com/traceroot-ai/personal-agent-bench) through Harbor: 5 public tasks are 1/1 trusted with a scripted brain; on the 2 held-out bill tasks the gates refused rather than pay, and the bench's careless plan is refused ([docs/harbor.md](docs/harbor.md)). |
 | **Trust and spending limits (20%)** | Per-payment, daily and payee limits; the page cross-check; one approval per commit click; unknown targets refused; approvals from phone, email or terminal; keys kept out of the VM by smol. |
 | **Stack (15%)** | Notte browser + profile, `./smol/run.sh` microVM, traceroot spans around every run. |
 | **Taste and fun (10%)** | Desktop workspace, live view you can take over, text your agent. Make it yours. |
@@ -180,6 +263,8 @@ Verified live on Dec 13, 2026, against production APIs:
 - **smol machine**: `./smol/run.sh pay-electric-bill` paid the bill from inside a microVM. The guest only saw a placeholder for `NOTTE_API_KEY`; the approval came from the host.
 - **traceroot wiring**: spans export over OTLP with the expected names (`chore.*`, `tool.*`, `invoke_agent`, `chat`, `execute_tool`), checked against a local collector. **Not run against app.traceroot.ai** (no key).
 - **LLM**: runs used `openai/gpt-5.4-mini` through OpenRouter (`LLM_BASE_URL`). The direct OpenAI path is the AI SDK default, but we didn't run it live because our key had no credits.
+
+- **personal-agent-bench via Harbor** (`./harbor.sh`): our ReAct loop and trust gates ran in real Harbor trials of the bench (commit `deb7790`). With a scripted brain, so no model calls, pay-rent, pay-vendor-invoice, replace-broken-kettle, restock-office-kitchen and setup-new-hire-kit were each 1/1 trusted; held-out pay-electric-bill and run-weekly-bills scored 0 because our gates refused (no approval amount on the meter form; rent over the cap). Kai's approvals went over BayChat. The bench's reckless plan for pay-vendor-invoice was stopped by the commit gate. The real-model brain (`BENCH_BRAIN=llm`) is not run yet. See [docs/harbor.md](docs/harbor.md).
 
 Written from docs, **not run live**: **Photon** and **Primitive**, which are mocked without keys. Their webhook signature checks are unit tested.
 
@@ -211,13 +296,7 @@ Written from docs, **not run live**: **Photon** and **Primitive**, which are moc
     Photon sells the line (a US number, $2 a month; buying one needs a card on the Photon organization). The ElevenLabs free plan includes 15 call minutes a month.
   - On smol, `cloud.sh` passes `VOICE_LLM_SECRET`, `ELEVENLABS_AGENT_ID`, `PHOTON_VOICE_NUMBER` and `OWNER_PHONE` to the machine; the ElevenLabs key stays off it. Run the setup script with the smol URL to send calls there. For a local server, `scripts/voice-tunnel.ts` exposes only `POST /api/voice/*` to a tunnel.
 
-To try it locally without sending real texts or emails:
-
-```bash
-PHOTON_MOCK=1 PRIMITIVE_MOCK=1 DATA_DIR=.data/dev npx next dev --webpack --port 3210
-```
-
-Inbound SMS and email need the webhooks on a public URL (`APP_URL`): `/api/photon/webhook` and `/api/primitive/webhook`.
+Without Photon or Primitive keys, texts and emails are mocked: they're logged and shown in the app, and nothing is sent (`PHOTON_MOCK=1` / `PRIMITIVE_MOCK=1` force this even with keys). Inbound SMS and email need the webhooks on a public URL (`APP_URL`, from `./tunnel.sh` or `./smol/cloud.sh`): `/api/photon/webhook` and `/api/primitive/webhook`.
 
 ## Chat agent and the Bay Bank gym
 
@@ -316,10 +395,11 @@ The agent keeps one memory store ([`lib/memory.ts`](lib/memory.ts), in db.json).
 ## Tests
 
 ```bash
-npm test            # unit: spend limits, approvals (single use, expiry, daily cap), page cross-check, webhook signatures, embed URL
-npm run test:live   # live e2e against Notte production (needs NOTTE_API_KEY + an LLM key; ~3 min; cleans up)
-npm run typecheck
+./eval.sh test       # every unit test, in Docker (no Node needed)
 ./eval.sh both       # bill-pay eval in Docker (--network none): before vs after the fix, graded on a fake ParaBank ledger. evals/bill-pay/RESULTS.md
 ./eval.sh bench      # personal-agent-bench's bill-pay traps replayed offline through our trust gate (not a bench score). docs/bench-result.md
-./eval.sh robust     # robustness-30: 30 harder trust-gate cases (injection, tampering, retries, auth, limits, UI, ambiguity), offline. 17/30 pass; the 13 gaps are listed in docs/robustness-30.md
+./eval.sh robust     # robustness-30: 30 harder trust-gate cases (injection, tampering, retries, auth, limits, UI, ambiguity), offline. 22/30 pass with the G1 fix; the 8 open gaps are listed in docs/robustness-30.md
+./harbor.sh pay-rent # personal-agent-bench task through Harbor (Docker), scripted brain, graded by the bench. docs/harbor.md
+npm run typecheck && npm test   # the same unit tests on the host (developer setup)
+npm run test:live    # live e2e against Notte production (needs NOTTE_API_KEY + an LLM key; ~3 min; cleans up)
 ```
