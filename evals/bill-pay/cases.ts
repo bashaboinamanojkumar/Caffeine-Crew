@@ -22,6 +22,8 @@ export type Case = {
   site?: () => FakeSite;
   /** One trajectory per run. Two entries = the user pressed "Run again". */
   runs: Call[][];
+  /** The bill each run pays (the runner's invoice id), when runs pay different bills. Default: the chore's. */
+  invoices?: string[];
   expect: Expect;
 };
 
