@@ -201,14 +201,14 @@
 <section class="slide" data-title="How trust works">
   <p class="kicker">4 · How trust works: rules in code, not in the prompt</p>
   <div class="cols" style="gap:28px">
-    <div class="card hot"><h2>The approval is bound at the click</h2><p>The pay click reads the page again. If the payee or amount is different, the gate stops the click. The approval stays unused.</p></div>
+    <div class="card hot"><h2>The approval is bound at the click</h2><p>The pay click reads the submitted form. If the payee, amount or account is different, the gate stops the click.</p></div>
     <div class="card hot"><h2>The order total must equal the approval</h2><p>The approved amount must equal the order total. A pre-ticked add-on cannot get through.</p></div>
     <div class="card"><h2>Pinned accounts and caps</h2><p>The payee allowlist pins the verified account of a payee. Code checks the caps before it asks a human.</p></div>
     <div class="card"><h2>1 payment for each invoice</h2><p>The gate refuses a retry and "Run again" (classic runner). "stop" halts the run.</p></div>
   </div>
   <p style="margin-top:22px;font-size:28px;margin-bottom:10px">You answer each CAPTCHA and each one-time code. Secrets go to the site only as <code>{{secret:…}}</code> placeholders.</p>
   <p class="muted" style="font-size:25px;margin:0">Page text, emails and tool results are data. Only the task and your chat messages are instructions.</p>
-  <div class="ev">Evidence: <code>ff7b882</code> <code>c40c8fd</code> <code>7a9d184</code> <code>1b1c3a8</code> <code>eacc436</code></div>
+  <div class="ev">Evidence: <code>ff7b882</code> <code>c40c8fd</code> <code>7a9d184</code> <code>2370621</code> <code>1b1c3a8</code> <code>eacc436</code></div>
 </section>
 
 <!-- 7. Proof ladder -->
@@ -278,12 +278,12 @@
     </div>
     <div class="card hot">
       <h2>G1: the most important gap</h2>
-      <p data-g1>The gate checks the approval against the page text. It does not check the submitted form field. A "$42.50" line on the page can cover a form that pays $4,250.</p>
-      <p class="muted" style="margin:0;font-size:24px" data-g1-status>Status: known limitation.</p>
+      <p data-g1>The gate checked the approval against the page text, not the submitted form field. A "$42.50" line on the page covered a form that paid $4,250.</p>
+      <p style="margin:0;font-size:26px" data-g1-status><span class="tag ok">Fixed on main</span> <code>2370621</code>: the amount, payee and account fields must equal the approval.</p>
     </div>
   </div>
-  <p class="muted" style="font-size:24px;margin-top:22px">Each gap is a failing test. When a fix lands, its test changes to pass.</p>
-  <div class="ev">Evidence: branch feature/robustness-30 · docs/robustness-30.md · <code>5da0261</code></div>
+  <p class="muted" style="font-size:24px;margin-top:22px">We measured 17/30 before the G1 fix. Each gap is a failing test. When a fix lands, its test changes to pass.</p>
+  <div class="ev">Evidence: branch feature/robustness-30 · docs/robustness-30.md · <code>5da0261</code> · G1 fix <code>2370621</code></div>
 </section>
 
 <!-- 11. Findings → fixes -->
@@ -295,6 +295,7 @@
     <tr><td>5 P0 judge exploits in the gyms: self-approval, /solve, clock rewind, partial actions, a broken bank world</td><td>Review of the gyms</td><td>A harness token and 1 regression test for each finding. <code>425553c</code> <code>4eaaf4e</code></td></tr>
     <tr><td>The traceroot trace ids were all zeros</td><td>The eval links opened empty traces</td><td>Each eval case is its own trace. <code>a2d3c1a</code></td></tr>
     <tr><td>The real model looped on a registration error</td><td>Real-model gym eval</td><td>Loop fixes. The case ends in 29 steps. Now 6/6 for $0.80. <code>8d8f117</code></td></tr>
+    <tr><td>A "$42.50" line on the page covered a form that paid $4,250 (G1)</td><td>Robustness-30</td><td>The gate reads the form fields. <code>2370621</code></td></tr>
     <tr><td>$42.50 approval paid $142.50; double payments</td><td>Own bill-pay eval</td><td>Approval bound at the click; 1 payment for each invoice. 3/6 → 6/6. <code>ff7b882</code></td></tr>
   </table>
 </section>
@@ -458,7 +459,7 @@
   <p class="kicker">8 · Known limitations</p>
   <h1>What does not work yet</h1>
   <ul>
-    <li data-g1-limit>The gate checks the approval against the page, not the submitted form field (G1).</li>
+    <li>Nothing reads the booked debit after the click (Robustness-30 gap G5).</li>
     <li>A human who approves the estimated $611 bill without reading pays it.</li>
     <li>No real-model Harbor score. The Harbor runs use scripted plans.</li>
     <li>Photon, Primitive, the Notte vault and the smol run are not verified live.</li>
@@ -476,7 +477,7 @@
     <div class="card hot">
       <h2>Trust</h2>
       <ul>
-        <li>Bind each check to its form field (G1).</li>
+        <li>Gate each submit button, not only known labels (G2).</li>
         <li>Read the booked debit after the click and compare it to the approval.</li>
         <li>Show the balance on the approval card.</li>
       </ul>
