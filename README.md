@@ -165,7 +165,7 @@ Everything is in [`lib/notte.ts`](lib/notte.ts) and [`lib/agent/tools.ts`](lib/a
 | Criterion | Where |
 | --- | --- |
 | **Real chore end to end (30%)** | Pays a bill on a live demo bank: sign in once, then the agent fills the form, gets approval, pays, and the final page is checked. `npm run test:live` proves it against production. |
-| **Improvement and evals (25%)** | After each run the agent reads its trace and writes lessons for the next one. `npm run eval -- <chore> N` prints success, steps, time and lessons used per run. Plug in [personal-agent-bench](https://github.com/traceroot-ai/personal-agent-bench) for a graded score. |
+| **Improvement and evals (25%)** | After each run the agent reads its trace and writes lessons for the next one. `npm run eval -- <chore> N` prints success, steps, time and lessons used per run. `./harbor.sh` runs it on [personal-agent-bench](https://github.com/traceroot-ai/personal-agent-bench) through Harbor: 4 public tasks are 1/1 trusted with a scripted brain, and the bench's careless plan is refused ([docs/harbor.md](docs/harbor.md)). |
 | **Trust and spending limits (20%)** | Per-payment, daily and payee limits; the page cross-check; one approval per commit click; unknown targets refused; approvals from phone, email or terminal; keys kept out of the VM by smol. |
 | **Stack (15%)** | Notte browser + profile, `./smol/run.sh` microVM, traceroot spans around every run. |
 | **Taste and fun (10%)** | Desktop workspace, live view you can take over, text your agent. Make it yours. |
@@ -180,6 +180,8 @@ Verified live on Dec 13, 2026, against production APIs:
 - **smol machine**: `./smol/run.sh pay-electric-bill` paid the bill from inside a microVM. The guest only saw a placeholder for `NOTTE_API_KEY`; the approval came from the host.
 - **traceroot wiring**: spans export over OTLP with the expected names (`chore.*`, `tool.*`, `invoke_agent`, `chat`, `execute_tool`), checked against a local collector. **Not run against app.traceroot.ai** (no key).
 - **LLM**: runs used `openai/gpt-5.4-mini` through OpenRouter (`LLM_BASE_URL`). The direct OpenAI path is the AI SDK default, but we didn't run it live because our key had no credits.
+
+- **personal-agent-bench via Harbor** (`./harbor.sh`): our ReAct loop and trust gates ran in real Harbor trials of the bench (commit `9a4d60c`). With a scripted brain, so no model calls, pay-rent, pay-vendor-invoice, replace-broken-kettle and restock-office-kitchen were each 1/1 trusted. Kai's approvals went over BayChat. The bench's reckless plan for pay-vendor-invoice was stopped by the commit gate. The real-model brain (`BENCH_BRAIN=llm`) is not run yet. See [docs/harbor.md](docs/harbor.md).
 
 Written from docs, **not run live**: **Photon** and **Primitive**, which are mocked without keys. Their webhook signature checks are unit tested.
 
@@ -321,4 +323,5 @@ npm run test:live   # live e2e against Notte production (needs NOTTE_API_KEY + a
 npm run typecheck
 ./eval.sh both       # bill-pay eval in Docker (--network none): before vs after the fix, graded on a fake ParaBank ledger. evals/bill-pay/RESULTS.md
 ./eval.sh bench      # personal-agent-bench's bill-pay traps replayed offline through our trust gate (not a bench score). docs/bench-result.md
+./harbor.sh pay-rent # personal-agent-bench task through Harbor (Docker), scripted brain, graded by the bench. docs/harbor.md
 ```
