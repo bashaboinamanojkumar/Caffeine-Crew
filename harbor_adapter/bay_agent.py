@@ -111,6 +111,7 @@ class BayAgent(BaseAgent):
                 {k: a.get(k) for k in ("payee", "amountUsd", "status", "decidedBy")} for a in final.get("approvals", [])
             ],
             "kai_transcript": final.get("transcript", []),
+            "traceroot": final.get("traceLink") or "not exported (no TRACEROOT_API_KEY)",
             "container_commands": execs,
         }
 
