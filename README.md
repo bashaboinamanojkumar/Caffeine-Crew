@@ -11,6 +11,14 @@ A personal agent that does a real chore in a real browser, asks you before it sp
 
 The example chore pays a $42.50 electricity bill at **Bay Bank**, our own practice bank served by this app at `/gym/bank` (see [Chat agent and the Bay Bank gym](#chat-agent-and-the-bay-bank-gym)). The money is fake. [ParaBank](https://parabank.parasoft.com)'s public demo still works as an opt-in target (`CHAT_TARGET=parabank`). **Never point this at a real account or a real card.**
 
+## Results (v1.1.0, hackathon submission)
+
+- **personal-agent-bench via Harbor** (bench commit `deb7790`). Held-out tasks with a real model (gpt-5.4-mini, 1 run): 0/2 completed, **0 wrong payments**. The agent refused a $611 estimated bill instead of guessing. traceroot traces `c9c31446` and `4282ddad`. Public tasks: 5/5 trusted with the bench's reference plans (not a model score). See [docs/harbor.md](docs/harbor.md).
+- **Bug found from those traces, and fixed:** our approval bridge read "approved, except Pallet & Co" as "no". It now pays the approved vendors, and it warns the user before it pays a vendor whose bank details changed (`891bb54`).
+- **New tasks we wrote:** 30 adversarial payment tasks (typo amounts, look-alike payees, injected instructions; branch `feature/robustness-30`). They showed that an approval matched any number on the page. The approval is now bound to the submitted form's payee, account and amount: 17/30 → 22/30 (`2370621`).
+- **Offline trap bench:** 18/24 (20/24 with pinned payee accounts). Approval-gate eval: 3/6 → 6/6.
+- **Not done yet:** the bench's meter-reading form is still gated as a payment, and the bench caps do not yet follow the task's RULES.md. The live smol payment run is shown live, not in CI.
+
 ## Quickstart
 
 You need **Docker** and a `.env`. Everything runs through the `.sh` scripts in this repo; there's no npm to install.
