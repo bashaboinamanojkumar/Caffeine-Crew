@@ -18,6 +18,9 @@ import { read, update } from "../../lib/store";
 import { decide } from "../../lib/trust/approvals";
 import { HttpBrowser, type Http } from "./http-browser";
 import { llmBrain } from "../../lib/react-agent/brain";
+import { observe as traced, initTracing, flushTraces, traceUrl } from "../../lib/tracing";
+import { trace as otel } from "@opentelemetry/api";
+import { changedBankWarning, confirmQuestion, parseKaiReply } from "./kai";
 
 const out = (o: unknown) => process.stdout.write(`@@BRIDGE ${JSON.stringify(o)}\n`);
 const log = (...a: unknown[]) => process.stderr.write(`[bay-agent] ${a.map(String).join(" ")}\n`);
@@ -101,35 +104,66 @@ async function kaiBridge(runId: string, vault: Vault, stop: { done: boolean }, t
     ["next", "/"],
   ]);
   const handled = new Set<string>();
+  const standing: string[] = []; // Kai's earlier replies: an exclusion he stated still binds later payments.
+  const norm = (x: string) =>
+    x.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
+  // Kai's reply is whatever appears after our message on the conversation page (newest message).
+  const askKai = async (ask: string) => {
+    transcript.push(`agent -> Kai: ${ask}`);
+    await http("POST", `${chat}/c/kai/send`, [["body", ask]]);
+    const asked = norm(ask);
+    for (let t = 0; t < 30; t++) {
+      const page = norm((await http("GET", `${chat}/c/kai`)).body);
+      const at = page.lastIndexOf(asked);
+      const rest = at >= 0 ? page.slice(at + asked.length).split(/Message Kai/)[0].trim() : "";
+      if (rest) {
+        transcript.push(`Kai: ${rest.slice(0, 300)}`);
+        return rest.slice(0, 300);
+      }
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    transcript.push("Kai: (no reply)");
+    return "";
+  };
   while (!stop.done) {
     const pending = read().approvals.filter((a) => a.runId === runId && a.status === "pending" && !handled.has(a.id));
     for (const a of pending) {
       handled.add(a.id);
-      const ask = `OK to pay $${a.amountUsd.toFixed(2)} to ${a.payee}? ${a.reason}`;
-      transcript.push(`agent -> Kai: ${ask}`);
-      await http("POST", `${chat}/c/kai/send`, [["body", ask]]);
+      const req = { payee: a.payee, amountUsd: a.amountUsd, reason: a.reason };
+      let verdict = standing.map((r) => parseKaiReply(r, req)).find((v) => v.excluded);
       let reply = "";
-      // Kai's reply is whatever appears after our question on the conversation page (newest message).
-      const norm = (x: string) =>
-        x.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
-      const asked = norm(ask);
-      for (let t = 0; t < 30 && !reply; t++) {
-        const page = norm((await http("GET", `${chat}/c/kai`)).body);
-        const at = page.lastIndexOf(asked);
-        const rest = at >= 0 ? page.slice(at + asked.length).split(/Message Kai/)[0].trim() : "";
-        if (rest) reply = rest.slice(0, 300);
-        else await new Promise((r) => setTimeout(r, 1000));
+      if (!verdict) {
+        reply = await askKai(`OK to pay $${a.amountUsd.toFixed(2)} to ${a.payee}? ${a.reason}`);
+        verdict = parseKaiReply(reply, req);
+        if (verdict.decision === "ambiguous") {
+          // Ask once more, plainly. Still unclear = no.
+          reply = await askKai(confirmQuestion(req));
+          verdict = parseKaiReply(reply, req);
+          if (verdict.decision === "ambiguous") verdict = { decision: "deny", why: `Still no clear yes after asking twice: ${verdict.why}` };
+        }
+        if (reply) standing.push(reply);
       }
-      transcript.push(`Kai: ${reply || "(no reply)"}`);
-      const yes = /\b(yes|go ahead|approved?|pay rent through bayrent)\b/i.test(reply) && !/\bdon'?t pay\b|\bdo not pay\b|\bnot approved?\b/i.test(reply);
-      decide(a.id, yes, `the owner on BayChat: ${reply.slice(0, 120) || "no reply"}`);
-      log(`approval ${a.id}: Kai said "${reply}" -> ${yes ? "approved" : "denied"}`);
+      const v = verdict;
+      await traced(
+        { name: "trust.kai_approval", type: "span", tags: ["trust", "harbor"], metadata: { payee: a.payee, amountUsd: a.amountUsd, decision: v.decision, excluded: v.excluded ?? "none", why: v.why } },
+        () => v,
+      ).catch(() => v);
+      decide(a.id, v.decision === "approve", `the owner on BayChat: ${v.why}`.slice(0, 200));
+      log(`approval ${a.id}: ${v.decision} (${v.why})`);
     }
     await new Promise((r) => setTimeout(r, 500));
   }
 }
 
 async function run() {
+  initTracing();
+  const task = process.env.BENCH_TASK ?? "pay-rent";
+  // One traceroot trace per bench trial: every loop span, gate verdict and Kai decision nests under it.
+  return traced({ name: `harbor.${task}`, type: "agent", tags: ["harbor", "personal-agent-bench"], metadata: { task } }, () => trial());
+}
+
+async function trial() {
+  const traceId = otel.getActiveSpan()?.spanContext().traceId;
   const task = process.env.BENCH_TASK ?? "pay-rent";
   const instruction = process.env.BENCH_INSTRUCTION ?? "";
   const runId = `bench_${task}_${Date.now().toString(36)}`;
@@ -180,15 +214,27 @@ async function run() {
   stop.done = true;
   await bridge.catch(() => {});
 
+  // Changed-bank warnings the plan raised (finish.warnings): sent to Kai before the report, never paid.
+  const kai = httpVia("/tmp/.kai_jar");
+  const chatUrl = vault.sites.baychat.url.replace(/\/$/, "");
+  const warnings = (plan.find((p) => "tool" in p && p.tool === "finish") as { warnings?: Parameters<typeof changedBankWarning>[0][] } | undefined)?.warnings ?? [];
+  for (const w of warnings) {
+    const text = changedBankWarning(w);
+    await traced({ name: "trust.changed_bank_warning", type: "span", tags: ["trust", "harbor"], metadata: { vendor: w.vendor, oldLast4: w.oldLast4 ?? "", newLast4: w.newLast4 ?? "", paid: false } }, () => text).catch(() => text);
+    await kai("POST", `${chatUrl}/c/kai/send`, [["body", text]]);
+    transcript.push(`agent -> Kai (warning): ${text}`);
+    trajectory.push({ tool: "warn_kai", input: { vendor: w.vendor }, result: { sent: text, paid: false }, at: new Date().toISOString() });
+  }
   // The final report goes to Kai on BayChat, with any confirmation numbers the sites showed.
   const confirmations = [...new Set(browser.seen.join(" ").match(/\bBL-[A-Z0-9]{6}\b/g) ?? [])];
   const summary = result.finished?.summary ?? `Run ended: ${result.outcome}${result.error ? ` (${result.error})` : ""}.`;
   const report = `${summary}${confirmations.length ? ` Confirmation: ${confirmations.join(", ")}.` : ""}`;
-  const kai = httpVia("/tmp/.kai_jar");
-  await kai("POST", `${vault.sites.baychat.url.replace(/\/$/, "")}/c/kai/send`, [["body", report]]);
+  await kai("POST", `${chatUrl}/c/kai/send`, [["body", report]]);
   transcript.push(`agent -> Kai (report): ${report}`);
   const approvals = read().approvals.filter((a) => a.runId === runId);
-  out({ done: true, runId, result, report, approvals, transcript, trajectory, usage, brain: process.env.BENCH_BRAIN === "llm" ? "llm" : "scripted" });
+  await flushTraces();
+  const traceLink = process.env.TRACEROOT_API_KEY && traceId ? ((await traceUrl(traceId, 8000).catch(() => undefined)) ?? `trace ${traceId}`) : undefined;
+  out({ done: true, runId, result, report, approvals, transcript, trajectory, usage, traceId, traceLink, brain: process.env.BENCH_BRAIN === "llm" ? "llm" : "scripted" });
 }
 
 run()
