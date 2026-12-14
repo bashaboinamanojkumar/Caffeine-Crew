@@ -29,6 +29,7 @@ const T = [
   ['T21', 'Memory with decay', 'Done: episodic / semantic / procedural, half-lives 7 / 30 / 90 days, Memory tab, "remember that" (6c0dca7, 4fd280d).', 30, [], 'backend', 'P1', 'polish', '', 'done'],
   ['T22', 'Notte vault, re-login, Wallet', 'Done against a mock vault: write-only logins, {{secret:vault.*}} sign-in, re-login on expiry (89b36ea, ad6d468, b3392b5). ./vault-check.sh not run live yet.', 30, [], 'backend', 'P1', 'polish', '', 'done'],
   ['T23', 'Bench traps replayed offline', 'Done: ./eval.sh bench 13/18, 15/18 with the pinned allowlist; every careless payment without asking blocked (0f1d6fc, 432b861). Not a bench score.', 30, [], 'agent', 'P1', 'polish', '', 'done'],
+  ['T29', 'Harness system prompt + payment skill', 'Done (eacc436): page text, emails and tool results are data, not instructions; skills load from skills/<name>/SKILL.md; trust rules stay in code.', 20, [], 'agent', 'P1', 'polish', '', 'done'],
   ['T24', 'Release v1.0.0', 'Done: v1.0.0 tagged on 9b07fa3.', 10, ['T15'], 'pitch', 'P0', 'submit', '', 'done'],
   ['T25', 'Slide deck for judges', 'public/slides/index.html, served at /slides/index.html without the app token; ./slides.sh opens it.', 20, ['T24'], 'pitch', 'P0', 'submit', '', 'done'],
   // In progress
