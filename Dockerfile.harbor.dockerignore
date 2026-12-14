@@ -1,0 +1,16 @@
+# Build context for Dockerfile.harbor (BuildKit uses <Dockerfile>.dockerignore over .dockerignore).
+# Allow-list: send only what the Harbor runner needs, never .env, .data or the host node_modules.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!lib
+!scripts
+!harbor_adapter
+**/node_modules
+**/__pycache__
+**/.env
+**/.env.*
+**/*.env
+**/*.pdf
+**/.DS_Store
