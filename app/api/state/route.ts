@@ -1,7 +1,7 @@
 import { viewerAspectRatio } from "@/lib/notte";
 import { read } from "@/lib/store";
 import { chores } from "@/lib/agent/chores";
-import { config } from "@/lib/config";
+import { getLimits } from "@/lib/trust/limits";
 
 export const runtime = "nodejs";
 
@@ -17,6 +17,6 @@ export async function GET() {
       ? (db.memories ?? []).filter((m) => m.type === "procedural" && !m.archived).slice(-8).reverse().map((m) => ({ text: m.content }))
       : db.lessons.slice(-8).reverse(),
     messages: db.messages.slice(-6).reverse(),
-    limits: { maxPerPaymentUsd: config.trust.maxPerPaymentUsd, maxDailyUsd: config.trust.maxDailyUsd },
+    limits: { maxPerPaymentUsd: getLimits().maxPerPaymentUsd, maxDailyUsd: getLimits().maxDailyUsd },
   });
 }

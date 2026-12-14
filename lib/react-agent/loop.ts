@@ -16,6 +16,7 @@ import { z } from "zod";
 import { read, update, now } from "../store";
 import { accountMismatch, formMismatch, isSensitiveLabel, pageMismatch } from "../trust/policy";
 import { consumeApproval, requestApproval } from "../trust/approvals";
+import { getLimits } from "../trust/limits";
 import { config } from "../config";
 import type { Browser, PageState } from "./browser";
 import { askInputSchema, askToSurface, handoffSurface, type AskInput } from "./genui";
@@ -259,7 +260,7 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
     // The form being submitted must hold the approved amount, payee and (pinned) account, not just show them somewhere.
     const { fields } = await browser.observe();
     const mismatch =
-      formMismatch(fields, approval, config.trust) ?? pageMismatch(text, approval.payee, approval.amountUsd) ?? accountMismatch(text, approval.payee, config.trust.allowedPayees);
+      formMismatch(fields, approval, getLimits()) ?? pageMismatch(text, approval.payee, approval.amountUsd) ?? accountMismatch(text, approval.payee, config.trust.allowedPayees);
     if (mismatch) return { blocked: true, message: `The page no longer matches what was approved ($${approval.amountUsd.toFixed(2)} to ${approval.payee}): ${mismatch}` };
     if (!consumeApproval(runId)) return { blocked: true, message: "The approval was already used." };
     return undefined;

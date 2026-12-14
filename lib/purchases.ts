@@ -2,7 +2,7 @@
 // 1. the Wallet must hold a valid way to pay on that site (lib/wallet.ts pickPaymentMethod);
 // 2. the human sets a spending limit for this one purchase.
 // During the run, a payment approval over that limit is refused without asking (lib/trust/policy.ts).
-import { config } from "./config";
+import { getLimits } from "./trust/limits";
 import { read, update, id, now, type Purchase } from "./store";
 import { pickPaymentMethod } from "./wallet";
 
@@ -79,7 +79,7 @@ export function setLimit(pid: string, limitUsd: number): { ok: true; purchase: P
   if (!p) return { ok: false, reason: "That purchase is gone." };
   if (p.status !== "needs_limit") return { ok: false, reason: p.status === "needs_payment_method" ? "Add a payment method first." : "This purchase already has a limit." };
   if (!Number.isFinite(limitUsd) || limitUsd <= 0) return { ok: false, reason: "The limit must be more than $0." };
-  const cap = config.trust.maxPerPaymentUsd;
+  const cap = getLimits().maxPerPaymentUsd;
   if (limitUsd > cap) return { ok: false, reason: `$${limitUsd.toFixed(2)} is over your Wallet's cap of $${cap.toFixed(2)} per payment. Pick a lower limit.` };
   if (p.expectedUsd !== undefined && limitUsd + 0.005 < p.expectedUsd)
     return { ok: false, reason: `You asked me to pay $${p.expectedUsd.toFixed(2)}, so a $${limitUsd.toFixed(2)} limit would block it. Set at least $${p.expectedUsd.toFixed(2)}.` };

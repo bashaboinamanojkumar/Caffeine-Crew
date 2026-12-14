@@ -432,3 +432,10 @@
 /* The Settings sheet is rendered inside the header, so the header's layer must sit above the phone tab bar (30).
    Avatar and Wallet (scrim 40, sheet 41) still cover it. */
 .page header { z-index: 35; }
+
+/* Limits: a Change button beside today's total, and dollar fields in the Wallet's limits form. */
+.footRight { display: inline-flex; align-items: center; gap: 8px; }
+.footRight .small { padding: 3px 10px; font-size: 12px; }
+.moneyInput { position: relative; display: block; }
+.moneyInput > span { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--label3); font-size: 14px; pointer-events: none; }
+.drawer .moneyInput input { padding-left: 24px; font-weight: 600; }

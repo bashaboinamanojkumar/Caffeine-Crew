@@ -1,7 +1,7 @@
 // Chat with the ReAct agent. POST a message ("pay my electric bill", "stop", a note for the agent);
 // GET the conversation, the current run and its pending approval.
 import { read } from "@/lib/store";
-import { config } from "@/lib/config";
+import { getLimits } from "@/lib/trust/limits";
 import { viewerAspectRatio } from "@/lib/notte";
 import { handleChatText } from "@/lib/react-agent/handle";
 import { chatEvents } from "@/lib/react-agent/chat";
@@ -32,7 +32,7 @@ export async function GET() {
       run: run && { id: run.id, status: run.status, stopped: run.stopped, viewerUrl: run.viewerUrl, summary: run.summary, error: run.error, traceId: run.traceId, steps: run.steps.length, startedAt: run.startedAt, endedAt: run.endedAt },
       events,
       approvals: db.approvals.filter((a) => approvalIds.has(a.id)).map(({ id, payee, amountUsd, reason, status, decidedBy }) => ({ id, payee, amountUsd, reason, status, decidedBy })),
-      limits: { maxPerPaymentUsd: config.trust.maxPerPaymentUsd, maxDailyUsd: config.trust.maxDailyUsd },
+      limits: { maxPerPaymentUsd: getLimits().maxPerPaymentUsd, maxDailyUsd: getLimits().maxDailyUsd },
       aspectRatio: viewerAspectRatio(),
     });
   } catch (e) {

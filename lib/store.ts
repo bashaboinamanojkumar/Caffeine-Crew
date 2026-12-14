@@ -200,6 +200,8 @@ type DB = {
   seenEvents: string[];
   /** Where to send Photon updates. Captured from the first inbound message. */
   photonSpace?: { spaceId: string; senderId?: string };
+  /** Spending limits the owner set in the Wallet; until then .env's are used (lib/trust/limits.ts). */
+  limits?: { maxPerPaymentUsd: number; maxDailyUsd: number; updatedAt: string };
 };
 
 const empty = (): DB => ({

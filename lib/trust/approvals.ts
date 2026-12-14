@@ -3,6 +3,7 @@
 import { config } from "../config";
 import { read, update, id, now, type Approval } from "../store";
 import { checkDuplicate, checkSpend } from "./policy";
+import { getLimits } from "./limits";
 import { notify } from "../adapters/notify";
 import { observe } from "../tracing";
 
@@ -52,7 +53,8 @@ export async function requestApproval(input: ApprovalInput, opts: { waitMs?: num
   const today = new Date().toISOString().slice(0, 10);
   const pendingElsewhere = read().approvals.filter((a) => a.status === "pending" && a.runId !== input.runId && a.createdAt.startsWith(today)).reduce((s, a) => s + a.amountUsd, 0);
   const spent = spentTodayUsd() + pendingElsewhere;
-  const limit = dup.ok ? checkSpend(input, spent, config.trust) : dup;
+  const caps = getLimits();
+  const limit = dup.ok ? checkSpend(input, spent, caps) : dup;
   // The hard-limit decision as its own span, so the trace shows the cap being enforced (judging criterion 03).
   // Not awaited: the approval must be stored before the first await (the chat agent reads it right away).
   void observe(
@@ -66,9 +68,9 @@ export async function requestApproval(input: ApprovalInput, opts: { waitMs?: num
         payee: input.payee,
         amountUsd: input.amountUsd,
         invoiceId: input.invoiceId ?? "none",
-        maxPerPaymentUsd: config.trust.maxPerPaymentUsd,
+        maxPerPaymentUsd: caps.maxPerPaymentUsd,
         purchaseLimitUsd: input.limitUsd ?? "none",
-        maxDailyUsd: config.trust.maxDailyUsd,
+        maxDailyUsd: caps.maxDailyUsd,
         spentTodayUsd: spent,
         allowedPayees: config.trust.allowedPayees.join(", ") || "any",
       },

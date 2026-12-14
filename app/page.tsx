@@ -34,7 +34,8 @@ type Inbox = {
   channels: Channel[];
   owner: { name: string; contacts: { emails: string[]; phones: string[]; senders: string[] } };
   wallet: Wallet;
-  limits: { maxPerPaymentUsd: number; maxDailyUsd: number; spentTodayUsd: number };
+  /** custom: the owner set them in the Wallet; otherwise they are the .env defaults. */
+  limits: { maxPerPaymentUsd: number; maxDailyUsd: number; spentTodayUsd: number; custom: boolean };
   unknownSenders: { channel: "photon" | "email" | "console"; from: string; text: string; at: string }[];
   aspectRatio: string;
   banks: { label: string; site: string }[];
@@ -93,7 +94,7 @@ export default function Home() {
   const [thread, setThread] = useState<Thread>();
   const [selected, setSelected] = useState<string | undefined>();
   const [tab, setTab] = useState<Channel["id"]>("email");
-  const [drawer, setDrawer] = useState<"avatar" | "wallet" | undefined>();
+  const [drawer, setDrawer] = useState<"avatar" | "wallet" | "limits" | undefined>();
   // On a phone one view shows at a time (tab bar at the bottom); on wider screens all three sit side by side.
   const [view, setView] = useState<"chat" | "inbox" | "browser">("chat");
   const [text, setText] = useState("");
@@ -382,7 +383,10 @@ export default function Home() {
             </div>
           )}
           <div className={s.browserFoot}>
-            <div className={s.footRow}><strong>Limits</strong><span>{money(lim.spentTodayUsd)} of {money(lim.maxDailyUsd)} today</span></div>
+            <div className={s.footRow}>
+              <strong>Limits</strong>
+              <span className={s.footRight}>{money(lim.spentTodayUsd)} of {money(lim.maxDailyUsd)} today<button type="button" className={s.small} onClick={() => setDrawer("limits")}>Change</button></span>
+            </div>
             <div className={`${s.meter} ${s.meterBlue}`}><span style={{ width: pct(lim.spentTodayUsd, lim.maxDailyUsd) }} /></div>
             <div className={s.stats}>
               <div><small>Per payment</small><b>{money(lim.maxPerPaymentUsd)}</b></div>
@@ -410,7 +414,7 @@ export default function Home() {
 
       {drawer && <div className={s.scrim} onClick={() => setDrawer(undefined)} />}
       {drawer === "avatar" && <AvatarDrawer inbox={inbox} initial={initial} onClose={() => setDrawer(undefined)} refresh={refreshInbox} />}
-      {drawer === "wallet" && <WalletDrawer inbox={inbox} onClose={() => setDrawer(undefined)} refresh={refreshInbox} />}
+      {(drawer === "wallet" || drawer === "limits") && <WalletDrawer inbox={inbox} focusLimits={drawer === "limits"} onClose={() => setDrawer(undefined)} refresh={refreshInbox} />}
     </main>
   );
 }
@@ -648,7 +652,7 @@ function AvatarDrawer({ inbox, initial, onClose, refresh }: { inbox: Inbox; init
   );
 }
 
-function WalletDrawer({ inbox, onClose, refresh }: { inbox: Inbox; onClose: () => void; refresh: () => void }) {
+function WalletDrawer({ inbox, focusLimits, onClose, refresh }: { inbox: Inbox; focusLimits?: boolean; onClose: () => void; refresh: () => void }) {
   const w = inbox.wallet;
   const login = useForm({ url: "", username: "", password: "", mfaSecret: "" });
   const card = useForm({ holder: "", number: "", exp: "", cvv: "", label: "" });
@@ -659,6 +663,12 @@ function WalletDrawer({ inbox, onClose, refresh }: { inbox: Inbox; onClose: () =
   };
   const cardOnFile = w.paymentMethods.find((p) => p.kind === "card");
   const lim = inbox.limits;
+  const limits = useForm({ per: String(lim.maxPerPaymentUsd), day: String(lim.maxDailyUsd) });
+  // "Change" next to Limits on the home page opens the Wallet here, with the form open.
+  const limitsRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (focusLimits) limitsRef.current?.scrollIntoView({ block: "center" });
+  }, [focusLimits]);
   return (
     <Drawer title="Wallet" blurb="Your payment methods, logins and limits." onClose={onClose}>
       <section>
@@ -754,7 +764,24 @@ function WalletDrawer({ inbox, onClose, refresh }: { inbox: Inbox; onClose: () =
           <div><small>Spent today</small><b>{money(lim.spentTodayUsd)}</b></div>
         </div>
         <div className={`${s.meter} ${s.meterBlue}`}><span style={{ width: pct(lim.spentTodayUsd, lim.maxDailyUsd) }} /></div>
-        <p className={s.caption}>Every purchase also gets its own limit, which you set when you ask. Each payment still needs your approval.</p>
+        <p className={s.caption}>
+          {money(lim.spentTodayUsd)} of {money(lim.maxDailyUsd)} paid today. {lim.custom ? "You set these limits." : "These are the default limits until you change them."} Every
+          purchase also gets its own limit, which you set when you ask, and each payment still needs your approval.
+        </p>
+        <details ref={limitsRef} open={focusLimits}>
+          <summary>{I.hand}Change limits<span className={s.chev}>{I.chevron}</span></summary>
+          <form onSubmit={async (e) => {
+            e.preventDefault();
+            if (await limits.submit("/api/wallet/limits", { maxPerPaymentUsd: Number(limits.v.per), maxDailyUsd: Number(limits.v.day) }, "Saved. The next payment is checked against these.", false)) refresh();
+          }}>
+            <div className={s.two}>
+              <label>Per payment <span className={s.moneyInput}><span>$</span><input {...limits.bind("per")} inputMode="decimal" aria-label="Most for one payment, in dollars" /></span></label>
+              <label>Per day <span className={s.moneyInput}><span>$</span><input {...limits.bind("day")} inputMode="decimal" aria-label="Most for one day, in dollars" /></span></label>
+            </div>
+            <button disabled={limits.busy}>{limits.busy ? "Saving…" : "Save limits"}</button>
+            {limits.msg && <p className={limits.msg.ok ? s.ok : s.err}>{limits.msg.text}</p>}
+          </form>
+        </details>
         <p className={s.secure}>{I.shield}<span>Card numbers, passwords and codes go straight into your Notte vault. This app keeps only the label and last 4 digits.</span></p>
       </section>
     </Drawer>

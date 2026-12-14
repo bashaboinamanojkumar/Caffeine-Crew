@@ -5,6 +5,7 @@ import { config } from "./config";
 import { getOwner } from "./owner";
 import { walletSummary } from "./wallet";
 import { spentTodayUsd } from "./trust/approvals";
+import { getLimits } from "./trust/limits";
 import { viewerAspectRatio } from "./notte";
 import { secretProxyStatus } from "./secret-proxy";
 import { gymBase } from "./react-agent/tasks";
@@ -74,7 +75,7 @@ export function inbox() {
     channels: channels(),
     owner: { name: owner.name, contacts: owner.contacts },
     wallet: walletSummary(),
-    limits: { maxPerPaymentUsd: config.trust.maxPerPaymentUsd, maxDailyUsd: config.trust.maxDailyUsd, spentTodayUsd: spentTodayUsd() },
+    limits: { maxPerPaymentUsd: getLimits().maxPerPaymentUsd, maxDailyUsd: getLimits().maxDailyUsd, custom: getLimits().custom, spentTodayUsd: spentTodayUsd() },
     /** Recent messages from people who aren't in the Avatar's contacts (ignored). The owner can trust them. */
     unknownSenders: [...new Map(
       db.messages.filter((m) => m.untrusted && m.from).slice(-20).reverse().map((m) => [m.from!, { channel: m.channel, from: m.from!, text: m.text.slice(0, 80), at: m.at }]),

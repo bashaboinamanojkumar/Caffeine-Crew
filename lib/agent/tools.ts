@@ -11,6 +11,7 @@ import { read, update, now } from "../store";
 import { accountMismatch, formMismatch, isSensitiveLabel, pageMismatch } from "../trust/policy";
 import { config } from "../config";
 import { consumeApproval, requestApproval } from "../trust/approvals";
+import { getLimits } from "../trust/limits";
 import { latestInboundEmails } from "../adapters/primitive";
 import { redact, resolveSecrets } from "../react-agent/secrets";
 
@@ -133,7 +134,7 @@ async function gate(ctx: ToolCtx, ref: string, operation: string) {
   // The form being submitted must hold the approved amount, payee and (pinned) account, not just show them somewhere.
   const { fields } = await refreshElements(ctx);
   const mismatch =
-    formMismatch(fields, approval, config.trust) ?? pageMismatch(page, approval.payee, approval.amountUsd) ?? accountMismatch(page, approval.payee, config.trust.allowedPayees);
+    formMismatch(fields, approval, getLimits()) ?? pageMismatch(page, approval.payee, approval.amountUsd) ?? accountMismatch(page, approval.payee, config.trust.allowedPayees);
   if (mismatch)
     return verdict(`The page no longer matches what was approved ($${approval.amountUsd.toFixed(2)} to ${approval.payee}): ${mismatch}`, approval.id);
   if (consumeApproval(ctx.runId)) return verdict(undefined, approval.id);
