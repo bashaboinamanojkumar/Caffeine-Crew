@@ -5,7 +5,7 @@ const now = Date.now();
 
 const settings = {
   id: '_settings', type: 'settings', title: 'Caffeine-Crew · Pay the Bill',
-  start: '13:45', demo: '14:30', cutoff: '17:00',
+  start: '13:45', demo: '16:30', cutoff: '16:50',
   members: [
     { id: 'A', name: 'Teammate 1', skills: ['agent', 'devops'], color: '#1a73e8' },
     { id: 'B', name: 'Manoj', skills: ['backend', 'agent'], color: '#188038' },
@@ -13,30 +13,54 @@ const settings = {
   ],
 };
 
-// [id, title, desc, est, deps, skill, priority, phase, owner]
+// Status as of 16:10 on the day (v1.0.0 tagged on 9b07fa3). Re-run this seed to reset the board to it.
+// [id, title, desc, est, deps, skill, priority, phase, owner, status]
 const T = [
-  ['T1', 'Keys, doctor, app running', 'TIMEBOX 5m. .env is already filled. Run ./run.sh doctor until everything is live, then npm run dev. Ask for help at once if it fails.', 5, [], 'devops', 'P0', 'demo', 'A'],
-  ['T2', 'Save ParaBank login profile', 'npm run connect -- pay-electric-bill. Register a fictional ParaBank user, then Save login (lib/notte.ts).', 10, ['T1'], 'agent', 'P0', 'demo', 'A'],
-  ['T3', 'Paid run inside smol + trace link', 'TIMEBOX 10m. ./smol/run.sh pay-electric-bill. Approve on phone, confirm the debit in ParaBank, save the traceroot trace URL.', 10, ['T2'], 'devops', 'P0', 'demo', 'A'],
-  ['T4', 'Pin invoice, $50 cap, payee allowlist', 'bay-power-2026-12 / $42.50 in lib/agent/chores.ts. MAX_PER_PAYMENT_USD=50, ALLOWED_PAYEES. Add a $50.01 denial case to tests/policy.test.ts. TIMEBOX 10m.', 10, [], 'backend', 'P0', 'demo', 'B'],
-  ['T5', 'Photon request + approval', 'Tunnel the app, set APP_URL/APP_TOKEN, webhook at app/api/photon. Text "pay the electric bill" then "yes <id>". TIMEBOX 20m: if it is not working by then, switch to the web Approve fallback on the phone.', 20, ['T1'], 'backend', 'P0', 'demo', 'C'],
-  ['T6', 'Primitive verified receipt email', 'After verify in lib/agent/run.ts, scrape the ParaBank transaction ID and email amount, payee and ref via lib/adapters/primitive.ts. TIMEBOX 15m: if the txn scrape fails, send the receipt with the run ID and fix it later.', 15, ['T1'], 'backend', 'P0', 'demo', 'B'],
-  ['T7', '90-second demo script', 'Right after the dry run, using what worked. Before / during / after beats: sandbox + cap, live browser, receipt, trace replay. Decide who drives and who holds the phone.', 10, ['T8'], 'pitch', 'P0', 'polish', 'C'],
-  ['T8', '2:20 dry run = DEMO READY (all three)', 'Timed fresh run: phone → Notte → receipt → traceroot. Log anything that breaks. This card being Done means the demo works.', 10, ['T3', 'T4', 'T5', 'T6'], 'pitch', 'P0', 'demo', 'C'],
-  ['T9', 'Record backup demo video', 'Screen-record the working 2:30 run with keys hidden, as insurance.', 15, ['T8'], 'pitch', 'P1', 'polish', 'A'],
-  ['T10', 'UI: bill, cap, status, txn ref', 'Show the bill card, $50 cap, live status and verified reference in app/page.tsx.', 30, ['T6'], 'frontend', 'P1', 'polish', 'C'],
-  ['T11', 'Idempotent invoice record', 'Reserve invoice + pending attempt in lib/store.ts before submit. Repeats return the existing status. Tests in tests/approvals.test.ts.', 30, ['T4'], 'backend', 'P1', 'polish', 'B'],
-  ['T12', 'Timeout recovery via account history', 'Read-only history tool in lib/agent/tools.ts. Drop the checkout response after submit; Paid only on exactly one matching debit, else "Payment unconfirmed".', 45, ['T11'], 'agent', 'P1', 'polish', 'A'],
-  ['T13', 'Before/after eval scorecard', 'TEAM-PLAN.md scenarios + npm run eval -- pay-electric-bill 3 (raise MAX_DAILY_USD). Save both trace links and the lesson used.', 30, ['T12'], 'agent', 'P1', 'polish', 'B'],
-  ['T14', 'personal-agent-bench scores', 'Harbor + traceroot plugin. Report public 14 and held-out 6 (released 3:45) separately.', 45, ['T3'], 'agent', 'P2', 'polish', 'A'],
-  ['T15', 'README + submission copy', 'README.md: name, one-liner, tools, containment (smol allowlist, --credential), eval numbers. Scan for keys.', 25, ['T13'], 'pitch', 'P0', 'submit', 'C'],
-  ['T16', '4:30 rehearsal + final video', '3-minute pitch mapped to the 5 criteria. Record phone approval, lost confirmation, single debit, receipt.', 30, ['T12', 'T13'], 'pitch', 'P0', 'submit', 'C'],
-  ['T17', 'Submit on BuilderBase by 4:50', 'Repo link with judge access, video or live URL, tools, containment, bench field.', 15, ['T15', 'T16'], 'pitch', 'P0', 'submit', 'C'],
+  // Done: on main
+  ['T1', 'Keys, doctor, app running', 'Done. ./run.sh runs the app in Docker; without keys it still starts and approvals are mocked.', 5, [], 'devops', 'P0', 'demo', 'A', 'done'],
+  ['T2', 'Save login profile', 'Done, then superseded: Bay Bank (/gym/bank) is the default demo bank (e64ad7d) and saved logins live in the Notte vault (89b36ea).', 10, ['T1'], 'agent', 'P0', 'demo', 'A', 'done'],
+  ['T4', 'Pin invoice, $50 cap, payee allowlist', 'Done: per-payment and daily caps, allowlist (ff7b882); the allowlist pins a payee\'s verified account (c40c8fd); the approval must equal the order total (7a9d184).', 10, [], 'backend', 'P0', 'demo', 'B', 'done'],
+  ['T10', 'UI: home, chat, live browser', 'Done: /chat (93e793a), personal agent home with Wallet and channel tabs (a7ab971), Liquid Glass look (03dc524, 898e846).', 30, ['T6'], 'frontend', 'P1', 'polish', 'C', 'done'],
+  ['T11', 'One payment per invoice', 'Done in the classic runner (ff7b882): a retry after a lost confirmation, or "Run again", is refused. Not yet in the chat agent.', 30, ['T4'], 'backend', 'P1', 'polish', 'B', 'done'],
+  ['T13', 'Before/after eval scorecard', 'Done: bill-pay eval 3/6 -> 6/6 (ff7b882, ./eval.sh both); real-model gym eval 6/6 for $0.80 (a5be62e); Bay Bank e2e 5/5 (e64ad7d).', 30, ['T12'], 'agent', 'P1', 'polish', 'B', 'done'],
+  ['T15', 'README + submission copy', 'Done: README, docs/submission.md (4759064), CHANGELOG and docs/release-notes-v1.0.md (d321e39, 9b07fa3).', 25, ['T13'], 'pitch', 'P0', 'submit', 'C', 'done'],
+  ['T19', 'ReAct chat agent + Bay Bank gym', 'Done: one tool per step, asks the human, CAPTCHA/OTP hand-off, real stop (1b1c3a8); Bay Bank with scenario knobs and a ledger grader (93e793a, abc573b).', 60, [], 'agent', 'P0', 'demo', '', 'done'],
+  ['T20', 'traceroot: every step and trust decision', 'Done: react.reason / tool.* / human.* spans (aa71176), trust.spend_check and click gate (c8bac64), Trace link per run (a2d3c1a).', 30, [], 'agent', 'P0', 'demo', '', 'done'],
+  ['T21', 'Memory with decay', 'Done: episodic / semantic / procedural, half-lives 7 / 30 / 90 days, Memory tab, "remember that" (6c0dca7, 4fd280d).', 30, [], 'backend', 'P1', 'polish', '', 'done'],
+  ['T22', 'Notte vault, re-login, Wallet', 'Done against a mock vault: write-only logins, {{secret:vault.*}} sign-in, re-login on expiry (89b36ea, ad6d468, b3392b5). ./vault-check.sh not run live yet.', 30, [], 'backend', 'P1', 'polish', '', 'done'],
+  ['T23', 'Bench traps replayed offline', 'Done: ./eval.sh bench 13/18, 15/18 with the pinned allowlist; every careless payment without asking blocked (0f1d6fc, 432b861). Not a bench score.', 30, [], 'agent', 'P1', 'polish', '', 'done'],
+  ['T29', 'Harness system prompt + payment skill', 'Done (eacc436): page text, emails and tool results are data, not instructions; skills load from skills/<name>/SKILL.md; trust rules stay in code.', 20, [], 'agent', 'P1', 'polish', '', 'done'],
+  ['T24', 'Release v1.0.0', 'Done: v1.0.0 tagged on 9b07fa3.', 10, ['T15'], 'pitch', 'P0', 'submit', '', 'done'],
+  ['T25', 'Slide deck for judges', 'public/slides/index.html, served at /slides/index.html without the app token; ./slides.sh opens it.', 20, ['T24'], 'pitch', 'P0', 'submit', '', 'done'],
+  // In progress
+  ['T14', 'Harbor adapter -> personal-agent-bench scores', 'In progress. Report public and held-out scores separately. No bench score yet (docs/bench-result.md).', 45, [], 'agent', 'P2', 'polish', 'B', 'doing'],
+  ['T26', 'gyms-integration branch', 'Built: seven errand gyms, a deterministic judge, browser traps (from personal-agent-gyms 8291dd7). Awaiting the team lead\'s approval to merge.', 15, [], 'devops', 'P1', 'polish', '', 'review'],
+  // Waiting
+  ['T3', 'Waiting: live smol run + trace link', 'Needs a human with the app token. Not verified yet; trace links were checked locally only.', 10, ['T2'], 'devops', 'P0', 'demo', 'A', 'todo'],
+  ['T27', 'Held-out bench tasks: replayed offline', 'Published at 16:11 (bench PR #7). Replays of the two bill tasks: pay-electric-bill 2/3, run-weekly-bills 3/3; ./eval.sh bench 18/24, 20/24 pinned. Not a bench score. Landing from feature/bench-heldout (ab8c03b).', 30, [], 'agent', 'P1', 'polish', '', 'review'],
+  // Next
+  ['T28', 'Release v1.1.0 at the 16:30 freeze', 'Everything that lands on main after v1.0.0.', 10, ['T24'], 'pitch', 'P0', 'submit', '', 'todo'],
+  ['T16', '16:30 rehearsal + final video', '16:30-16:50. Use the deck (/slides/index.html) and the Bay Bank demo.', 20, ['T28'], 'pitch', 'P0', 'submit', 'C', 'todo'],
+  ['T17', 'Submit on BuilderBase by 16:50', 'Repo link with judge access, video or live URL, tools, containment, bench field (docs/bench-result.md).', 15, ['T16'], 'pitch', 'P0', 'submit', 'C', 'todo'],
+  ['T7', '90-second demo script', 'Pay my electric bill -> OTP to the human -> approval -> one payment -> Trace.', 10, [], 'pitch', 'P0', 'submit', 'C', 'todo'],
+  // After the hackathon
+  ['T5', 'Photon request + approval, live', 'Built from the docs (one inbound pipeline, a7ab971); mocked without keys; only the webhook signature checks are tested.', 20, ['T1'], 'backend', 'P2', 'polish', 'C', 'backlog'],
+  ['T6', 'Primitive receipt email, live', 'Built from the docs; mocked without keys. Next: email the verified transaction reference.', 15, ['T1'], 'backend', 'P2', 'polish', 'B', 'backlog'],
+  ['T12', 'Reconcile against account activity', 'A lost confirmation is reported honestly but not looked up in the bank history yet.', 45, ['T11'], 'agent', 'P2', 'polish', 'A', 'backlog'],
+  ['T8', 'Superseded: 14:20 dry run', 'Replaced by the evals and the 16:30 rehearsal.', 10, [], 'pitch', 'P2', 'demo', 'C', 'done'],
+  ['T9', 'Record backup demo video', 'Screen-record a working run with keys hidden, as insurance.', 15, [], 'pitch', 'P1', 'submit', 'A', 'todo'],
 ];
-const cards = T.map(([id, title, desc, est, deps, skill, priority, phase, assignee], i) => ({
-  id, type: 'card', title, desc, est, deps, skill, priority, phase, assignee,
-  status: 'backlog', lock: false, createdAt: now + i, updatedAt: now,
-}));
+// The live board keeps who is on a card and its planned times; the seed sets everything else.
+const KEEP = ['assignee', 'start', 'end', 'actualStart', 'lock', 'createdAt'];
+const live = await fetch(BASE + '/api/state').then((r) => r.json()).then((j) => Object.fromEntries(j.docs.map((d) => [d.id, d]))).catch(() => ({}));
+const cards = T.map(([id, title, desc, est, deps, skill, priority, phase, assignee, status], i) => {
+  const old = live[id] || {};
+  const card = { id, type: 'card', title, desc, est, deps, skill, priority, phase, assignee,
+    status, lock: false, createdAt: now + i, updatedAt: now };
+  for (const k of KEEP) if (old[k] !== undefined && old[k] !== '') card[k] = old[k];
+  if (status === 'done') card.doneAt = old.doneAt || now;
+  return card;
+});
 
 const diagrams = [
   { title: 'Pay the Bill: system architecture', code: `flowchart LR

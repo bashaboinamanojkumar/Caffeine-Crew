@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caffeine-Crew: Pay the Bill</title>
+<style>
+  :root {
+    --bg: #0b0d12; --panel: #141923; --line: #283042; --fg: #f5f6f8; --muted: #a7afbf;
+    --accent: #ffb020; --accent-dim: rgba(255,176,32,.14); --ok: #3ddc84; --bad: #ff6464; --info: #6cb4ff;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--fg); font-family: var(--sans); }
+  body { overflow: hidden; }
+  #deck { position: fixed; inset: 0; display: grid; place-items: center; }
+  .slide {
+    position: absolute; left: 50%; top: 50%; width: 1600px; height: 900px;
+    margin: -450px 0 0 -800px; padding: 80px 100px 90px; background: var(--bg);
+    display: none; flex-direction: column; overflow: hidden;
+  }
+  .slide.active { display: flex; }
+  .slide::after { content: ""; position: absolute; left: 0; top: 0; width: 12px; height: 100%; background: var(--accent); }
+  .kicker { font-size: 26px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin: 0 0 18px; }
+  h1 { font-size: 76px; line-height: 1.05; margin: 0 0 36px; letter-spacing: -.02em; }
+  h1.big { font-size: 104px; }
+  h2 { font-size: 40px; margin: 0 0 14px; }
+  p, li { font-size: 34px; line-height: 1.38; }
+  p { margin: 0 0 22px; }
+  ul { margin: 0; padding-left: 1.1em; }
+  li { margin: 0 0 14px; }
+  li::marker { color: var(--accent); }
+  .muted { color: var(--muted); }
+  .accent { color: var(--accent); }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  code, .mono { font-family: var(--mono); font-size: .86em; background: #1d2433; border-radius: 6px; padding: 2px 8px; }
+  .grow { flex: 1; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+  .cols3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
+  .card { background: var(--panel); border: 2px solid var(--line); border-radius: 18px; padding: 30px 34px; }
+  .card h2 { font-size: 34px; }
+  .card p, .card li { font-size: 28px; }
+  .card.hot { border-color: var(--accent); background: linear-gradient(180deg, var(--accent-dim), var(--panel)); }
+  .foot { position: absolute; left: 100px; right: 100px; bottom: 34px; display: flex; justify-content: space-between; font-size: 20px; color: var(--muted); }
+  .tag { display: inline-block; font-size: 20px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 4px 12px; border-radius: 999px; border: 2px solid currentColor; vertical-align: middle; }
+  .tag.ok { color: var(--ok); } .tag.warn { color: var(--accent); } .tag.info { color: var(--info); }
+  /* flow */
+  .flow { display: flex; align-items: stretch; gap: 0; margin-top: 10px; }
+  .step { flex: 1; background: var(--panel); border: 2px solid var(--line); border-radius: 18px; padding: 26px 24px; }
+  .step .n { font-size: 22px; font-weight: 800; color: var(--accent); letter-spacing: .1em; }
+  .step h2 { font-size: 31px; margin: 8px 0 10px; }
+  .step p { font-size: 24px; line-height: 1.35; color: var(--muted); margin: 0; }
+  .arrow { width: 44px; display: grid; place-items: center; color: var(--accent); font-size: 38px; font-weight: 800; }
+  .quote { font-size: 54px; font-weight: 700; margin: 0 0 40px; }
+  .quote span { color: var(--accent); }
+  /* stats */
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  .stat { background: var(--panel); border: 2px solid var(--line); border-radius: 18px; padding: 26px 32px; }
+  .stat .v { font-size: 76px; font-weight: 800; line-height: 1; color: var(--accent); letter-spacing: -.02em; }
+  .stat .v small { font-size: 40px; color: var(--muted); font-weight: 700; }
+  .stat .l { font-size: 27px; margin-top: 12px; }
+  .stat .s { font-size: 21px; color: var(--muted); margin-top: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 27px; }
+  td, th { text-align: left; padding: 14px 18px; border-bottom: 2px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-size: 21px; text-transform: uppercase; letter-spacing: .08em; }
+  pre { margin: 0; font-family: var(--mono); font-size: 27px; line-height: 1.5; background: var(--panel); border: 2px solid var(--line); border-radius: 18px; padding: 28px 34px; white-space: pre; }
+  pre .c { color: var(--muted); }
+  pre .k { color: var(--accent); }
+  svg text { font-family: var(--sans); }
+  /* chrome */
+  #counter { position: fixed; right: 18px; bottom: 12px; font: 600 15px var(--sans); color: #8a93a6; z-index: 5; user-select: none; }
+  #bar { position: fixed; left: 0; bottom: 0; height: 4px; background: var(--accent); z-index: 5; transition: width .2s; }
+  #hint { position: fixed; left: 18px; bottom: 12px; font: 14px var(--sans); color: #5f687a; z-index: 5; }
+  @media print {
+    @page { size: 1600px 900px; margin: 0; }
+    html, body { overflow: visible; height: auto; background: var(--bg); }
+    #deck { position: static; display: block; }
+    .slide { display: flex !important; position: relative; left: 0; top: 0; margin: 0; transform: none !important; page-break-after: always; break-after: page; }
+    #counter, #bar, #hint { display: none; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+<div id="deck">
+
+<!-- 1. Title -->
+<section class="slide" data-title="Title">
+  <div class="grow" style="display:flex;flex-direction:column;justify-content:center">
+    <p class="kicker">Personal Agents Hackathon · v1.0.0 released · December 13, 2026</p>
+    <h1 class="big">Caffeine-Crew:<br><span class="accent">Pay the Bill</span></h1>
+    <p style="font-size:42px;max-width:1250px">A personal agent that does a real errand in a real browser, and asks you before it spends anything.</p>
+    <p class="muted" style="font-size:28px;margin-top:30px">Notte · traceroot · OpenAI · Photon · Primitive · smol machines</p>
+  </div>
+  <div class="foot"><span>The money is always fake. Never point the agent at a real account or card.</span><span>→ / space / click</span></div>
+</section>
+
+<!-- 2. Problem -->
+<section class="slide" data-title="The problem">
+  <p class="kicker">The problem</p>
+  <h1>An agent that can click "Pay"<br>can pay the wrong amount, or pay twice.</h1>
+  <p class="muted" style="margin-bottom:30px">We found all three of these in our own harness before we fixed them:</p>
+  <div class="cols3">
+    <div class="card"><h2 class="bad">$42.50 → $142.50</h2><p>An approval for $42.50 paid $142.50, past the $50 cap: the click didn't re-read the form, and "42.50" matched inside "142.50".</p></div>
+    <div class="card"><h2 class="bad">Lost confirmation</h2><p>The bank booked the payment, the page never confirmed it, and the retry paid again.</p></div>
+    <div class="card"><h2 class="bad">"Run again"</h2><p>Our own live eval once paid the same bill four times. Only the daily cap stopped a fifth.</p></div>
+  </div>
+  <p style="margin-top:40px">A prompt can't stop a double payment. <span class="accent">Code has to.</span></p>
+</section>
+
+<!-- 3. What it does -->
+<section class="slide" data-title="What it does">
+  <p class="kicker">What it does</p>
+  <p class="quote">You type: <span>"Pay my electric bill."</span></p>
+  <div class="flow">
+    <div class="step"><div class="n">1 · LOOK</div><h2>Opens the bank</h2><p>Reads the page: text, form fields and a screenshot. Picks one tool, acts, looks again.</p></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="n">2 · LOG IN</div><h2>Hands you the code</h2><p>Passwords go in as <code>{{secret:…}}</code> placeholders. One-time codes and CAPTCHAs go to you.</p></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="n">3 · ASK</div><h2>Approval card</h2><p>$42.50 to Bay Power &amp; Light. The approval is bound to that payee and amount.</p></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="n">4 · PAY ONCE</div><h2>One payment</h2><p>The click is refused if the page changed. Success means exactly one matching debit in the ledger.</p></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="n">5 · TRACE</div><h2>Trace ↗</h2><p>Every step and trust decision is a span in traceroot, one link per run.</p></div>
+  </div>
+  <p class="muted" style="margin-top:36px;font-size:27px">Demo target: Bay Bank, our practice bank at <code>/gym/bank</code>. Fake money, deterministic, graded on its own ledger.</p>
+</section>
+
+<!-- 4. Architecture -->
+<section class="slide" data-title="Architecture">
+  <p class="kicker">Architecture</p>
+  <svg viewBox="0 0 1400 640" width="1400" height="640" style="margin-top:-6px">
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ffb020"/></marker>
+      <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6cb4ff"/></marker>
+    </defs>
+    <!-- app container -->
+    <rect x="250" y="10" width="1140" height="440" rx="20" fill="none" stroke="#3a4458" stroke-width="2" stroke-dasharray="10 8"/>
+    <text x="275" y="45" fill="#a7afbf" font-size="22">Next.js app · Docker locally · smol cloud machine (redeploys on every push to main)</text>
+    <!-- you -->
+    <rect x="10" y="80" width="200" height="300" rx="18" fill="#141923" stroke="#ffb020" stroke-width="3"/>
+    <text x="110" y="140" text-anchor="middle" fill="#f5f6f8" font-size="34" font-weight="800">You</text>
+    <text x="110" y="195" text-anchor="middle" fill="#a7afbf" font-size="22">home chat</text>
+    <text x="110" y="230" text-anchor="middle" fill="#a7afbf" font-size="22">/chat</text>
+    <text x="110" y="265" text-anchor="middle" fill="#a7afbf" font-size="22">SMS (Photon)</text>
+    <text x="110" y="300" text-anchor="middle" fill="#a7afbf" font-size="22">email (Primitive)</text>
+    <!-- agent -->
+    <rect x="280" y="75" width="250" height="150" rx="16" fill="#141923" stroke="#283042" stroke-width="2"/>
+    <text x="405" y="125" text-anchor="middle" fill="#f5f6f8" font-size="29" font-weight="800">ReAct agent</text>
+    <text x="405" y="162" text-anchor="middle" fill="#a7afbf" font-size="20">OpenAI model</text>
+    <text x="405" y="192" text-anchor="middle" fill="#a7afbf" font-size="20">observe → reason → 1 tool</text>
+    <!-- trust gate -->
+    <rect x="580" y="75" width="250" height="150" rx="16" fill="rgba(255,176,32,.14)" stroke="#ffb020" stroke-width="3"/>
+    <text x="705" y="125" text-anchor="middle" fill="#ffb020" font-size="29" font-weight="800">Trust gate</text>
+    <text x="705" y="162" text-anchor="middle" fill="#f5f6f8" font-size="20">caps · payee allowlist</text>
+    <text x="705" y="192" text-anchor="middle" fill="#f5f6f8" font-size="20">approval checked at click</text>
+    <!-- browser -->
+    <rect x="880" y="75" width="230" height="150" rx="16" fill="#141923" stroke="#283042" stroke-width="2"/>
+    <text x="995" y="125" text-anchor="middle" fill="#f5f6f8" font-size="29" font-weight="800">Browser</text>
+    <text x="995" y="162" text-anchor="middle" fill="#a7afbf" font-size="20">Notte cloud browser</text>
+    <text x="995" y="192" text-anchor="middle" fill="#a7afbf" font-size="20">or local Chrome</text>
+    <!-- gym -->
+    <rect x="1150" y="75" width="220" height="150" rx="16" fill="#141923" stroke="#283042" stroke-width="2"/>
+    <text x="1260" y="125" text-anchor="middle" fill="#f5f6f8" font-size="29" font-weight="800">Bay Bank</text>
+    <text x="1260" y="162" text-anchor="middle" fill="#a7afbf" font-size="20">/gym/bank · fake money</text>
+    <text x="1260" y="192" text-anchor="middle" fill="#a7afbf" font-size="20">ledger = the grader</text>
+    <!-- approvals -->
+    <rect x="280" y="280" width="550" height="130" rx="16" fill="#141923" stroke="#283042" stroke-width="2"/>
+    <text x="555" y="328" text-anchor="middle" fill="#f5f6f8" font-size="27" font-weight="800">Approvals &amp; hand-offs</text>
+    <text x="555" y="368" text-anchor="middle" fill="#a7afbf" font-size="20">web approval card · Photon SMS · Primitive email · OTP / CAPTCHA</text>
+    <!-- vault + memory -->
+    <rect x="880" y="280" width="490" height="130" rx="16" fill="#141923" stroke="#283042" stroke-width="2"/>
+    <text x="1125" y="328" text-anchor="middle" fill="#f5f6f8" font-size="27" font-weight="800">Notte vault · Memory</text>
+    <text x="1125" y="368" text-anchor="middle" fill="#a7afbf" font-size="20">{{secret:vault.*}} logins · Wallet · decaying memory</text>
+    <!-- traceroot -->
+    <rect x="250" y="500" width="1140" height="120" rx="18" fill="rgba(108,180,255,.10)" stroke="#6cb4ff" stroke-width="3"/>
+    <text x="820" y="550" text-anchor="middle" fill="#6cb4ff" font-size="30" font-weight="800">traceroot</text>
+    <text x="820" y="590" text-anchor="middle" fill="#f5f6f8" font-size="21">react.reason · tool.* · human.* · trust.spend_check spans → a Trace ↗ link per run, and the evals</text>
+    <!-- arrows -->
+    <line x1="210" y1="150" x2="276" y2="150" stroke="#ffb020" stroke-width="4" marker-end="url(#ah)"/>
+    <line x1="530" y1="150" x2="576" y2="150" stroke="#ffb020" stroke-width="4" marker-end="url(#ah)"/>
+    <line x1="830" y1="150" x2="876" y2="150" stroke="#ffb020" stroke-width="4" marker-end="url(#ah)"/>
+    <line x1="1110" y1="150" x2="1146" y2="150" stroke="#ffb020" stroke-width="4" marker-end="url(#ah)"/>
+    <line x1="705" y1="225" x2="705" y2="276" stroke="#ffb020" stroke-width="4" marker-end="url(#ah)"/>
+    <line x1="280" y1="345" x2="214" y2="345" stroke="#ffb020" stroke-width="4" marker-end="url(#ah)"/>
+    <line x1="995" y1="276" x2="995" y2="229" stroke="#ffb020" stroke-width="4" marker-end="url(#ah)"/>
+    <line x1="405" y1="410" x2="405" y2="496" stroke="#6cb4ff" stroke-width="3" stroke-dasharray="8 6" marker-end="url(#ag)"/>
+    <line x1="705" y1="410" x2="705" y2="496" stroke="#6cb4ff" stroke-width="3" stroke-dasharray="8 6" marker-end="url(#ag)"/>
+    <line x1="1125" y1="410" x2="1125" y2="496" stroke="#6cb4ff" stroke-width="3" stroke-dasharray="8 6" marker-end="url(#ag)"/>
+  </svg>
+</section>
+
+<!-- 5. Trust & safety -->
+<section class="slide" data-title="Trust & safety">
+  <p class="kicker">Trust &amp; safety: in code, not in the prompt</p>
+  <div class="cols" style="gap:28px">
+    <div class="card hot"><h2>Approval bound at click</h2><p>The pay click re-reads the page. If it no longer shows the approved payee and amount, the click is refused and the approval isn't spent.</p></div>
+    <div class="card hot"><h2>Order total = approval</h2><p>The approved amount must equal the order total, not just appear on the page. A pre-ticked add-on can't slip through. <span class="muted mono">7a9d184</span></p></div>
+    <div class="card"><h2>Pinned accounts · caps</h2><p>The payee allowlist pins a payee's verified account, so changed bank details are caught <span class="muted mono">c40c8fd</span>. Per-payment and daily caps, checked before any human is asked.</p></div>
+    <div class="card"><h2>One payment per invoice · real stop</h2><p>Retries and "Run again" are refused (classic runner). "stop" or "don't pay" halts the run, denies pending approvals and closes the browser.</p></div>
+  </div>
+  <p style="margin-top:24px;font-size:29px;margin-bottom:12px">CAPTCHAs and one-time codes go to the human. Secrets reach the site only as <code>{{secret:…}}</code> placeholders and are masked in the DB, logs, chat and traces.</p>
+  <p class="muted" style="font-size:25px;margin:0">Page text, emails and tool results are data, never instructions: only the task and your chat messages count <span class="mono">eacc436</span>.</p>
+</section>
+
+<!-- 6. Notte -->
+<section class="slide" data-title="Notte">
+  <p class="kicker">Notte</p>
+  <h1>The browser, and the keys to it</h1>
+  <div class="cols">
+    <div>
+      <ul>
+        <li><b>Cloud browser</b> with a live view you can take over from a laptop or phone.</li>
+        <li><b>Vault</b> for saved logins, grouped by purpose. Write-only in the UI: it only ever says "password set" or "2FA".</li>
+        <li><b>Re-login:</b> the agent signs in with <code>{{secret:vault.*}}</code>, gets a fresh 2FA code each time, and signs in again if the session expires mid-run.</li>
+      </ul>
+    </div>
+    <div>
+      <ul>
+        <li><b>Wallet:</b> the card lives in the vault. The app keeps a label and the last 4; the agent fills it without seeing it.</li>
+        <li><b>Secret proxy:</b> a config stub, off by default.</li>
+        <li>Notte's automatic CAPTCHA solving is <b>off</b>: a human answers.</li>
+      </ul>
+      <p class="muted" style="font-size:25px;margin-top:20px"><span class="tag warn">Status</span> The vault is tested against a mock Notte vault. <code>./vault-check.sh</code> is ready for a live check; it hasn't been run live yet.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 7. traceroot -->
+<section class="slide" data-title="traceroot">
+  <p class="kicker">traceroot</p>
+  <h1>Every step, and every trust decision, is a span</h1>
+  <table>
+    <tr><th>Span</th><th>What it records</th></tr>
+    <tr><td><code>react.reason</code> + <code>tool.&lt;name&gt;</code></td><td>Each step of the chat agent: what it saw, what it chose</td></tr>
+    <tr><td><code>human.*</code></td><td>Asks, hand-offs, approvals and stop</td></tr>
+    <tr><td><code>trust.spend_check</code></td><td>Decision, reason, payee, amount, invoice, caps, spend so far, allowlist</td></tr>
+    <tr><td>click gate · human answer</td><td>Allowed or blocked, and who decided</td></tr>
+  </table>
+  <ul style="margin-top:30px">
+    <li><b>Trace ↗</b> on the chat page opens the run's trace. The gym eval prints one trace link per case.</li>
+    <li>The gym eval is graded with traceroot <code>evaluate</code>. A redact hook masks secrets again before export.</li>
+  </ul>
+</section>
+
+<!-- 8. Evals -->
+<section class="slide" data-title="Evals and results">
+  <p class="kicker">Evals and results</p>
+  <div class="stats">
+    <div class="stat"><div class="v">3/6 → 6/6</div><div class="l">Bill-pay eval, before and after our fixes</div><div class="s">6 adversarial cases on the real runner and trust gate. Scripted model, graded on the fake bank's ledger. <code>./eval.sh both</code></div></div>
+    <div class="stat"><div class="v">6/6 <small>for $0.80</small></div><div class="l">Gym eval with the real model</div><div class="s">gpt-5.4-mini, local Chrome, Bay Bank. $0.80 across all paid runs (341 calls); the final 6-case run cost $0.26.</div></div>
+    <div class="stat"><div class="v">18/24 <small>20/24 pinned</small></div><div class="l">Bench bill-pay traps, replayed offline</div><div class="s">Incl. the held-out tasks out at 16:11: pay-electric-bill (our exact demo errand) 2/3, run-weekly-bills 3/3. Every careless payment made without asking was blocked. Scripted, not a bench score. <code>./eval.sh bench</code></div></div>
+    <div class="stat"><div class="v">5/5</div><div class="l">Bay Bank end-to-end, chat agent</div><div class="s">Replay brain in local Chrome: OTP login, session expiry, changed amount, duplicate payment, a server error.</div></div>
+  </div>
+</section>
+
+<!-- 9. Memory -->
+<section class="slide" data-title="Memory">
+  <p class="kicker">Memory with decay</p>
+  <h1>It remembers what matters, and lets the rest fade</h1>
+  <div class="cols3">
+    <div class="card"><h2>Episodic</h2><p>Past runs.</p><p class="accent" style="font-size:44px;font-weight:800;margin:0">7-day half-life</p></div>
+    <div class="card"><h2>Semantic</h2><p>Facts and preferences.</p><p class="accent" style="font-size:44px;font-weight:800;margin:0">30-day half-life</p></div>
+    <div class="card"><h2>Procedural</h2><p>How-to lessons.</p><p class="accent" style="font-size:44px;font-weight:800;margin:0">90-day half-life</p></div>
+  </div>
+  <ul style="margin-top:36px">
+    <li>Using an item refreshes it. Faded items are archived, not deleted. Pinned items never decay.</li>
+    <li>Recall the top items at the start of a run; write an episode at the end. "remember that …" saves a fact.</li>
+    <li>View, edit, pin and delete in the Memory tab. Anything that looks like a secret is refused.</li>
+  </ul>
+</section>
+
+<!-- 10. Personal agent home -->
+<section class="slide" data-title="Personal agent home">
+  <p class="kicker">Personal agent home</p>
+  <h1>One conversation, wherever you are</h1>
+  <div class="cols">
+    <ul>
+      <li><b>One chat</b> for the web, SMS (Photon) and email (Primitive). Replies go back on the channel the request came from.</li>
+      <li>Only your contacts are obeyed; strangers are listed as ignored. Retried webhooks are dropped.</li>
+      <li>Channel tabs show what the agent received on each, next to the live browser.</li>
+    </ul>
+    <ul>
+      <li><b>Wallet:</b> logins and the card in a Notte vault; the agent uses <code>fill_from_wallet</code> and never sees card values.</li>
+      <li><b>Per-purchase limits:</b> each purchase checks for a valid payment method, then its own limit. Over the limit is refused without asking.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 11. Gyms -->
+<section class="slide" data-title="Bay Bank gym">
+  <p class="kicker">The gym</p>
+  <h1>Bay Bank: a practice bank we built</h1>
+  <div class="cols">
+    <ul>
+      <li>Deterministic, fake money, served by the app at <code>/gym/bank</code>.</li>
+      <li>Seeded customer, two accounts, saved payees, history from October, Bill Pay, receipts, statements.</li>
+      <li>Graders read the bank's JSON <b>ledger</b>, never the agent's own report.</li>
+      <li><code>./gym.sh reset</code> puts it back to its seeded state.</li>
+    </ul>
+    <div class="card">
+      <h2>Scenario knobs</h2>
+      <p class="mono" style="font-size:24px;line-height:1.7;background:none;padding:0">?otp=1 · ?check=1<br>?fail=register-500|login-500|billpay-500<br>?drop=confirmation · ?expire=1<br>?dup=warn · ?tamper=amount · ?slow=1</p>
+      <p class="muted" style="font-size:23px;margin:0">Each one reproduces a real failure on demand.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 12. Stack -->
+<section class="slide" data-title="The stack">
+  <p class="kicker">The stack, honestly</p>
+  <table>
+    <tr><th>Provider</th><th>What we use it for</th><th>Status</th></tr>
+    <tr><td><b>Notte</b></td><td>Cloud browser, live view, vault, re-login</td><td><span class="tag ok">built</span> evals use local Chrome; vault tested on a mock</td></tr>
+    <tr><td><b>traceroot</b></td><td>Spans for every step and trust decision, trace links, evals</td><td><span class="tag ok">in the evals</span> links checked locally</td></tr>
+    <tr><td><b>OpenAI</b></td><td>The model (gpt-5.4-mini in the gym eval); any provider via one env var</td><td><span class="tag ok">6/6 live eval</span></td></tr>
+    <tr><td><b>Photon</b></td><td>SMS / iMessage requests and approvals</td><td><span class="tag warn">not run live</span> mocked without keys</td></tr>
+    <tr><td><b>Primitive</b></td><td>The agent's email inbox</td><td><span class="tag warn">not run live</span> mocked without keys</td></tr>
+    <tr><td><b>smol machines</b></td><td>MicroVM for the chore; cloud deploy on every push to main</td><td><span class="tag warn">live run not verified</span> keys never enter the VM</td></tr>
+  </table>
+</section>
+
+<!-- 13. How to run -->
+<section class="slide" data-title="How to run it">
+  <p class="kicker">How to run it</p>
+  <h1>Docker and a few scripts</h1>
+<pre><span class="k">./run.sh</span>            <span class="c"># the app in Docker: http://localhost:3000</span>
+<span class="k">./gym.sh</span>            <span class="c"># the same, plus the Bay Bank URL</span>
+<span class="k">./gym.sh reset</span>      <span class="c"># Bay Bank back to its seeded state</span>
+<span class="k">./eval.sh both</span>      <span class="c"># bill-pay eval before/after: no network, ~30 s, free</span>
+<span class="k">./eval.sh bench</span>     <span class="c"># the bench's bill-pay traps, offline</span>
+<span class="k">./eval.sh test</span>      <span class="c"># every unit test, in Docker</span>
+<span class="k">./smol/run.sh</span> pay-electric-bill   <span class="c"># the chore in a smol microVM</span>
+<span class="k">./smol/cloud.sh</span>     <span class="c"># deploy to smol cloud, print the public URL</span></pre>
+  <p class="muted" style="margin-top:24px;font-size:26px">No keys? The app still starts; approvals and messages are mocked. Add <code>NOTTE_API_KEY</code> and <code>OPENAI_API_KEY</code> for live runs.</p>
+</section>
+
+<!-- 14. Limitations / next -->
+<section class="slide" data-title="What's next">
+  <p class="kicker">Known limitations and what's next</p>
+  <div class="cols">
+    <div class="card">
+      <h2>Not done yet</h2>
+      <ul>
+        <li>No personal-agent-bench score: a Harbor adapter is in progress.</li>
+        <li>Held-out: a rubber-stamped, estimated $611 electric bill still gets paid (the real one is $158).</li>
+        <li>Photon, Primitive and the Notte vault haven't been run live.</li>
+        <li>One payment per invoice is in the classic runner, not yet the chat agent.</li>
+        <li>Demo-grade storage: a JSON file, one shared app token.</li>
+      </ul>
+    </div>
+    <div class="card hot">
+      <h2>Next</h2>
+      <ul>
+        <li>Harbor adapter, then public and held-out scores, reported separately.</li>
+        <li>Gyms integration: seven errand gyms and a deterministic judge (awaiting approval).</li>
+        <li>Reconcile against account activity before reporting "Paid".</li>
+        <li>A second errand: cancelling a membership.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 15. Thanks -->
+<section class="slide" data-title="Thanks">
+  <div class="grow" style="display:flex;flex-direction:column;justify-content:center">
+    <p class="kicker">Thank you</p>
+    <h1 class="big">Real errands.<br><span class="accent">Safe by construction.</span></h1>
+    <p style="font-size:36px">From the team at Caffeine-Crew, with thanks to Notte, traceroot, smol machines, Photon, Primitive, OpenAI and the hackathon organisers.</p>
+    <p class="muted" style="font-size:28px;margin-top:24px">Docs: <code>README.md</code> · <code>CHANGELOG.md</code> · <code>docs/release-notes-v1.0.md</code> · <code>evals/bill-pay/RESULTS.md</code> · <code>docs/bench-result.md</code></p>
+  </div>
+</section>
+
+</div>
+<div id="bar"></div>
+<div id="hint">← → space · click · Home/End · P to print</div>
+<div id="counter"></div>
+<script>
+(function () {
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var counter = document.getElementById('counter');
+  var bar = document.getElementById('bar');
+  var i = 0;
+  function fit() {
+    var s = Math.min(window.innerWidth / 1600, window.innerHeight / 900);
+    slides.forEach(function (el) { el.style.transform = 'scale(' + s + ')'; });
+  }
+  function show(n) {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach(function (el, k) { el.classList.toggle('active', k === i); });
+    counter.textContent = (i + 1) + ' / ' + slides.length;
+    bar.style.width = ((i + 1) / slides.length * 100) + '%';
+    if (location.hash !== '#' + (i + 1)) history.replaceState(null, '', '#' + (i + 1));
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    var k = e.key;
+    if (k === 'ArrowRight' || k === 'ArrowDown' || k === ' ' || k === 'PageDown' || k === 'Enter') { e.preventDefault(); show(i + 1); }
+    else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp' || k === 'Backspace') { e.preventDefault(); show(i - 1); }
+    else if (k === 'Home') show(0);
+    else if (k === 'End') show(slides.length - 1);
+    else if (k === 'p' || k === 'P') window.print();
+  });
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('a')) return;
+    show(e.clientX < window.innerWidth / 3 ? i - 1 : i + 1);
+  });
+  window.addEventListener('resize', fit);
+  window.addEventListener('hashchange', function () { var n = parseInt(location.hash.slice(1), 10); if (n) show(n - 1); });
+  fit();
+  show((parseInt(location.hash.slice(1), 10) || 1) - 1);
+})();
+</script>
+</body>
+</html>
