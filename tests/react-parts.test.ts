@@ -127,6 +127,7 @@ describe("LLM messages", () => {
       {
         task: "Pay",
         lessons: ["Use the first account"],
+        skills: [],
         turns: [{ decision: { tool: "observe", input: {} }, result: { url: "u" } }],
         page: page({ title: "Bill Pay", screenshot: { base64: "AAAA", mediaType: "image/png" } }),
         notes: ["hurry"],

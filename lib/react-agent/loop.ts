@@ -23,6 +23,7 @@ import { postEvent, waitForAnswer, requestStop, isStopRequested, userNotesSince,
 import { MASK, hasPlaceholder, redact, resolveSecrets } from "./secrets";
 import { detectCaptcha, detectSiteError, isPasswordField } from "./detect";
 import { observe as traced, updateCurrentSpan } from "../tracing";
+import { skillsFor, type Skill } from "./skills";
 
 /** Values the Wallet can type for the agent (lib/wallet.ts). The model names the field; it never sees the value. */
 /** Card fields take Wallet values only: the agent never types card data itself. */
@@ -79,7 +80,18 @@ export const toolDescriptions: Record<ToolName, string> = {
 
 export type Decision = { tool: string; input: Record<string, unknown> };
 export type Turn = { decision: Decision; result: unknown };
-export type BrainContext = { task: string; lessons: string[]; turns: Turn[]; page?: PageState; siteError?: string; notes: string[]; step: number; maxSteps: number };
+export type BrainContext = {
+  task: string;
+  lessons: string[];
+  /** Playbooks for this kind of task (skills/<name>/SKILL.md), loaded into the system prompt. */
+  skills: Skill[];
+  turns: Turn[];
+  page?: PageState;
+  siteError?: string;
+  notes: string[];
+  step: number;
+  maxSteps: number;
+};
 export interface Brain {
   decide(ctx: BrainContext): Promise<Decision>;
 }
@@ -91,6 +103,8 @@ export type LoopOptions = {
   brain: Brain;
   signal?: AbortSignal;
   lessons?: string[];
+  /** Skills for this run. Unset = picked from the task text (and the purchase) by skillsFor. */
+  skills?: Skill[];
   /** Hosts goto may open, e.g. ["parabank.parasoft.com"]. Empty = any. */
   allowedHosts?: string[];
   /** URLs goto must never open, even on an allowed host (e.g. the gym's "phone" where OTPs arrive). */
@@ -163,6 +177,8 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
   const hints: string[] = [];
   // Once a card is typed into the page, screenshots could show it: stop sending them to the model.
   let cardOnPage = false;
+  const skills = o.skills ?? skillsFor(o.task, { purchase: Boolean(o.purchase) });
+  if (skills.length) updateCurrentSpan({ metadata: { skills: skills.map((s) => s.name) } });
 
   const checkStop = () => {
     if (o.signal?.aborted || isStopRequested(runId)) throw new StopError();
@@ -382,7 +398,7 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
       const siteError = page ? detectSiteError(page) : undefined;
       const decision = await traced(
         { name: "react.reason", type: "span", metadata: { step, url: page?.url } },
-        () => brain.decide({ task: o.task, lessons: o.lessons ?? [], turns, page, siteError, notes, step, maxSteps }),
+        () => brain.decide({ task: o.task, lessons: o.lessons ?? [], skills, turns, page, siteError, notes, step, maxSteps }),
       );
       checkStop();
       const n = typeof decision.input?.note === "string" ? decision.input.note.trim() : "";
