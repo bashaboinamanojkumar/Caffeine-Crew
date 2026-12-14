@@ -73,9 +73,9 @@ export type Conversation = {
   /** Photon: the agent's own line the human texted (sent back as senderId). */
   agentLine?: string;
   subject?: string;
-  /** Voice: when the call ended (ElevenLabs post-call webhook), and the newest agent event already spoken. */
+  /** Voice: when the call ended (ElevenLabs post-call webhook), and the newest event the caller has heard. */
   callEndedAt?: string;
-  spokenAt?: string;
+  spokenEventId?: string;
   createdAt: string;
   updatedAt: string;
 };

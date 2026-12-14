@@ -27,7 +27,10 @@ export type Plan = z.infer<typeof planSchema>;
 const SYSTEM = `You turn a person's message to their personal agent into a task for a browser agent.
 The agent can use any website in a real browser, with the person's saved logins and payment methods.
 Only plan what the person asked. Never invent amounts. If the message is a greeting, a question about you,
-or too vague to act on, answer with kind=help and a short reply that says what you can do.`;
+or too vague to act on, answer with kind=help and a short reply that says what you can do.
+Known sites: "the Stripe demo store", "Stripe test checkout" or "checkout stripe dev" means https://checkout.stripe.dev/
+(Stripe's public test-mode demo; any item there is fine). Messages may come from a phone call's speech-to-text, so
+read misheard words generously ("the stream" may be "the cream").`;
 
 export type Planner = (text: string) => Promise<Plan>;
 

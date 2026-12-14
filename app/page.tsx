@@ -16,7 +16,7 @@ import s from "./home.module.css";
 type Channel = { id: "email" | "sms" | "phone" | "browser"; label: string; address?: string; state: "live" | "mock" | "off"; note?: string };
 type ConvItem = {
   id: string;
-  channel: "web" | "photon" | "email";
+  channel: "web" | "photon" | "email" | "voice";
   title: string;
   from?: string;
   updatedAt: string;
@@ -46,7 +46,7 @@ type Feeds = { email: FeedMessage[]; sms: FeedMessage[]; phone: { id: string; fr
 type Approval = { id: string; payee: string; amountUsd: number; reason: string; status: string; decidedBy?: string; limitUsd?: number };
 type PurchaseView = { id: string; title: string; merchant: string; status: string; limitUsd?: number; expectedUsd?: number; paymentMethod?: string };
 type Thread = {
-  conversation: { id: string; channel: "web" | "photon" | "email"; title: string; from?: string };
+  conversation: { id: string; channel: "web" | "photon" | "email" | "voice"; title: string; from?: string };
   events: ChatEvent[];
   run?: { id: string; status: string; stopped?: boolean; viewerUrl?: string; summary?: string; error?: string; steps: number };
   approvals: Approval[];
@@ -60,8 +60,8 @@ const when = (iso: string) => {
   const d = new Date(iso);
   return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString([], { month: "short", day: "numeric" });
 };
-const CHANNEL_NAME: Record<ConvItem["channel"], string> = { web: "chat", photon: "SMS / iMessage", email: "email" };
-const CHANNEL_ICON: Record<ConvItem["channel"], React.ReactNode> = { web: I.chat, photon: I.sms, email: I.mail };
+const CHANNEL_NAME: Record<ConvItem["channel"], string> = { web: "chat", photon: "SMS / iMessage", email: "email", voice: "phone call" };
+const CHANNEL_ICON: Record<ConvItem["channel"], React.ReactNode> = { web: I.chat, photon: I.sms, email: I.mail, voice: I.phone };
 const SUGGESTIONS = ["Pay my electric bill, up to $50", "Buy the cream on checkout.stripe.dev (Stripe test mode), up to $40", "Register me at the bank"];
 const money = (n: number) => `$${n.toFixed(2)}`;
 const pct = (part: number, whole: number) => `${Math.max(0, Math.min(100, whole > 0 ? (part / whole) * 100 : 0))}%`;
@@ -311,7 +311,7 @@ export default function Home() {
                   ))
                 )}
                 {tab === "phone" && (
-                  feed.phone.length === 0 ? <p className={s.hint}>No calls yet. Phone calls need a voice provider, and none is set up in .env yet.</p>
+                  feed.phone.length === 0 ? <p className={s.hint}>No calls yet. {inbox.channels.find((c) => c.id === "phone")?.note ?? "Call the agent's number and calls show up here."}</p>
                   : feed.phone.map((c) => (
                     <button key={c.id} className={s.item} onClick={() => c.conversationId && setSelected(c.conversationId)}>
                       <span className={`${s.tile} ${s.t_phone}`}>{I.phone}</span>
