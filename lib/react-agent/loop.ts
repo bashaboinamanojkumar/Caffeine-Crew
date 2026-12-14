@@ -14,7 +14,7 @@
 // - "stop" in the chat halts the loop, even while it waits on a human or an approval.
 import { z } from "zod";
 import { read, update, now } from "../store";
-import { isSensitiveLabel, pageMismatch } from "../trust/policy";
+import { accountMismatch, isSensitiveLabel, pageMismatch } from "../trust/policy";
 import { consumeApproval, requestApproval } from "../trust/approvals";
 import { config } from "../config";
 import type { Browser, PageState } from "./browser";
@@ -239,7 +239,8 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
     if (!approval)
       return { blocked: true, message: `"${label}" commits a payment or an irreversible change. Call request_approval first, then click it again.` };
     // The approval is for one payee and one amount. If the page changed since, it doesn't cover this click.
-    const mismatch = pageMismatch(await browser.pageText(), approval.payee, approval.amountUsd);
+    const text = await browser.pageText();
+    const mismatch = pageMismatch(text, approval.payee, approval.amountUsd) ?? accountMismatch(text, approval.payee, config.trust.allowedPayees);
     if (mismatch) return { blocked: true, message: `The page no longer matches what was approved ($${approval.amountUsd.toFixed(2)} to ${approval.payee}): ${mismatch}` };
     if (!consumeApproval(runId)) return { blocked: true, message: "The approval was already used." };
     return undefined;
@@ -311,7 +312,8 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
       }
       case "request_approval": {
         const req = input as { action: string; payee: string; amountUsd: number; reason: string };
-        const mismatch = pageMismatch(await browser.pageText(), req.payee, req.amountUsd);
+        const text = await browser.pageText();
+        const mismatch = pageMismatch(text, req.payee, req.amountUsd) ?? accountMismatch(text, req.payee, config.trust.allowedPayees);
         if (mismatch) return { approved: false, status: "denied", reason: `${mismatch} Fix the form first.` };
         const before = new Set(read().approvals.map((a) => a.id));
         setStatus(runId, "waiting_approval");

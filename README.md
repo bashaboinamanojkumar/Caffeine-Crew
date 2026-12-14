@@ -115,7 +115,7 @@ See [`.env.example`](.env.example). Required: `NOTTE_API_KEY`, `OPENAI_API_KEY`.
 | --- | --- |
 | `NOTTE_API_KEY` | [console.notte.cc/apikeys](https://console.notte.cc/apikeys) |
 | `OPENAI_API_KEY`, `LLM_PROVIDER`, `LLM_MODEL`, `LLM_BASE_URL`, `LLM_API_KEY` | Model. Default `openai` / `gpt-5.4-mini`. `LLM_BASE_URL` = any OpenAI-compatible gateway |
-| `MAX_PER_PAYMENT_USD`, `MAX_DAILY_USD`, `ALLOWED_PAYEES`, `APPROVAL_TIMEOUT_SEC` | Hard limits, checked before a human is asked |
+| `MAX_PER_PAYMENT_USD`, `MAX_DAILY_USD`, `ALLOWED_PAYEES`, `APPROVAL_TIMEOUT_SEC` | Hard limits, checked before a human is asked. `ALLOWED_PAYEES` is comma-separated; `Name#4471` also pins the payee's verified account, so a changed account is refused |
 | `BILL_INVOICE_ID` | Invoice id of the demo bill (default `bay-power-2026-12`). One payment per invoice: set a new id to pay the bill again in a rehearsal |
 | `APP_TOKEN` | Shared secret for the web app. Set it before you expose the app. Webhooks and `GET /api/health` stay open |
 | `NOTTE_VIEWPORT_*`, `NOTTE_PROXY_COUNTRY`, `NOTTE_PROXY_CITY` | Session viewport, sticky exit location |

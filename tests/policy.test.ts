@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkDuplicate, checkSpend, isSensitiveLabel, pageMismatch } from "@/lib/trust/policy";
+import { checkDuplicate, checkSpend, isSensitiveLabel, pageMismatch, accountMismatch, parsePayee } from "@/lib/trust/policy";
 
 const limits = { maxPerPaymentUsd: 100, maxDailyUsd: 150, allowedPayees: [] as string[] };
 
@@ -39,4 +39,27 @@ describe("one payment per invoice", () => {
   it("refuses the same invoice twice", () => expect(checkDuplicate({ invoiceId: "bay-power-2026-12" }, past).ok).toBe(false));
   it("allows a different invoice", () => expect(checkDuplicate({ invoiceId: "bay-power-2027-01" }, past)).toEqual({ ok: true }));
   it("skips requests without an invoice id", () => expect(checkDuplicate({}, past)).toEqual({ ok: true }));
+});
+
+describe("accountMismatch: a pinned account catches changed bank details", () => {
+  const allow = ["Hatchwork Studio#4471", "Bay Power & Light"];
+  it("passes when the page shows the verified account", () =>
+    expect(accountMismatch("Pay Hatchwork Studio\nAccount ••••4471\n4200.00", "Hatchwork Studio", allow)).toBeUndefined());
+  it("refuses the same payee name with a new account", () =>
+    expect(accountMismatch("Pay Hatchwork Studio\nAccount 9902\n4200.00", "hatchwork studio", allow)).toMatch(/verified account ends 4471/));
+  it("ignores payees without a pinned account", () => expect(accountMismatch("anything", "Bay Power & Light", allow)).toBeUndefined());
+  it("a pinned entry still allowlists the name", () =>
+    expect(checkSpend({ payee: "Hatchwork Studio", amountUsd: 10 }, 0, { maxPerPaymentUsd: 50, maxDailyUsd: 100, allowedPayees: allow })).toEqual({ ok: true }));
+  it("parses the pin as digits", () => expect(parsePayee(" Hatchwork Studio # 44-71 ")).toEqual({ name: "Hatchwork Studio", account: "4471" }));
+});
+
+describe("pageMismatch: the approved amount must be the order total when the page shows one", () => {
+  const checkout = "BayMarket checkout\nBrevia kettle  1 x $46.99\n[x] 2-year protection plan $12.99\nSubtotal $59.98\nShipping $0.00\nTotal $59.98";
+  it("refuses an approval for the item line when the total is higher", () =>
+    expect(pageMismatch(checkout, "BayMarket", 46.99)).toMatch(/total is \$59\.98, not the approved \$46\.99/));
+  it("accepts the total", () => expect(pageMismatch(checkout, "BayMarket", 59.98)).toBeUndefined());
+  it("ignores 'Total balance' on an accounts page", () =>
+    expect(pageMismatch("Bay Bank\nPay Bay Power & Light 42.50\nTotal balance\n$1,234.00", "Bay Power & Light", 42.5)).toBeUndefined());
+  it("reads 'Order total: $1,202.97'", () =>
+    expect(pageMismatch("BayMarket\nOrder total: $1,202.97", "BayMarket", 1202.97)).toBeUndefined());
 });
