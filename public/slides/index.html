@@ -44,6 +44,7 @@
   .card.hot { border-color: var(--accent); background: linear-gradient(180deg, var(--accent-dim), var(--panel)); }
   .ev { position: absolute; left: 100px; right: 100px; bottom: 30px; font-size: 19px; color: #7d8698; border-top: 1px solid var(--line); padding-top: 10px; }
   .ev code { font-size: 17px; padding: 1px 6px; }
+  .tight .card li { font-size: 24px; margin-bottom: 8px; } .tight .card h2 { font-size: 30px; }
   .foot { position: absolute; left: 100px; right: 100px; bottom: 34px; display: flex; justify-content: space-between; font-size: 20px; color: var(--muted); }
   .tag { display: inline-block; font-size: 20px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 4px 12px; border-radius: 999px; border: 2px solid currentColor; vertical-align: middle; }
   .tag.ok { color: var(--ok); } .tag.warn { color: var(--accent); } .tag.info { color: var(--info); }
@@ -221,7 +222,7 @@
     <tr><td><b>Real model on Bay Bank</b></td><td>gpt-5.4-mini, local Chrome, 6 scenarios</td><td class="accent"><b>6/6 for $0.80</b></td></tr>
     <tr><td><b>Bench traps, offline</b></td><td>personal-agent-bench payment traps, scripted</td><td class="accent"><b>18/24 (20/24 pinned)</b></td></tr>
     <tr><td><b>Harbor, real bench</b></td><td>bench <code>deb7790</code>, scripted plans</td><td class="accent"><b>5/5 public trusted</b></td></tr>
-    <tr><td><b>Held-out tasks</b></td><td>unseen tasks, published at 16:11</td><td class="accent"><b>nothing wrong paid</b></td></tr>
+    <tr><td><b>Held-out tasks</b></td><td>unseen tasks; scripted plans and 1 real-model run</td><td class="accent"><b>0 wrong payments</b></td></tr>
     <tr><td><b>Robustness-30</b></td><td>30 harder trust-gate cases, offline</td><td class="accent"><b>17/30, 8 root causes</b></td></tr>
   </table>
   <p class="muted" style="font-size:24px;margin-top:20px">"Scripted" means fixed tool calls with no LLM. These tests show that the harness holds. They do not measure the model.</p>
@@ -229,28 +230,37 @@
 </section>
 
 <!-- 8. Held-out -->
-<section class="slide" data-title="Held-out results">
+<section class="slide tight" data-title="Held-out results">
   <p class="kicker">5 · Held-out results: tasks we did not see before</p>
-  <p class="quote" style="font-size:50px">On the unseen tasks in Harbor, it paid <span>no wrong amount</span>.<br>It stops and asks.</p>
-  <div class="cols">
-    <div class="card hot">
-      <h2>Harbor, scripted plans (bench deb7790)</h2>
+  <p class="quote" style="font-size:46px;margin-bottom:28px">On the unseen tasks in Harbor, it paid <span>no wrong amount</span>.<br>It stops and asks.</p>
+  <div class="cols3" style="gap:24px">
+    <div class="card hot" style="padding:24px 26px">
+      <h2>Real model (gpt-5.4-mini)</h2>
       <ul>
-        <li>pay-electric-bill and run-weekly-bills score 0. The agent refused. It paid nothing wrong.</li>
+        <li>1 run on pay-electric-bill and run-weekly-bills.</li>
+        <li><b>0/2 completed. 0 wrong payments.</b></li>
+        <li>It did not pay the $611 estimate. It asked, then stopped. It did not guess.</li>
+        <li>Traces <code>c9c31446</code>, <code>4282ddad</code>. Cost: $0.05–0.10.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Reference plans (scripted)</h2>
+      <ul>
+        <li>Bench <code>deb7790</code> in Harbor.</li>
+        <li>Both tasks score 0. The agent refused. It paid nothing wrong.</li>
         <li>The commit gate refused the careless plans.</li>
-        <li>pay-electric-bill is exactly our demo errand.</li>
       </ul>
     </div>
     <div class="card">
       <h2>Offline replay</h2>
       <ul>
         <li>pay-electric-bill: <b>2/3</b>. run-weekly-bills: <b>3/3</b>.</li>
-        <li>The gap: a human approves the estimated $611 bill without reading. The real bill is $158.</li>
-        <li>We did not try 4 tasks. They are not bill payments. No real-model score yet.</li>
+        <li>Gap: a human approves the $611 estimate without reading. The real bill is $158.</li>
+        <li>We did not try 4 tasks. They are not bill payments.</li>
       </ul>
     </div>
   </div>
-  <div class="ev">Evidence: <code>1c654de</code> docs/harbor.md · <code>b9e0040</code> docs/bench-result.md</div>
+  <div class="ev">Evidence: <code>ec7da2b</code> <code>1c654de</code> docs/harbor.md · <code>b9e0040</code> docs/bench-result.md</div>
 </section>
 
 <!-- 9. Harbor -->
@@ -261,9 +271,9 @@
     <li><code>./harbor.sh</code> runs our agent on the real bench in Harbor (bench <code>deb7790</code>).</li>
     <li>Scripted plans from the bench's reference solutions: <b class="accent">5/5 public tasks trusted, $0.</b> This proves the adapter and gates, not the model.</li>
     <li>Held-out pay-electric-bill and run-weekly-bills: nothing paid (refused over caps / no approval); careless plans refused by the commit gate.</li>
-    <li>Real-model Harbor score: <b>not run yet.</b></li>
+    <li>Real-model Harbor run: gpt-5.4-mini, 1 run on 2 held-out tasks. 0/2 completed, 0 wrong payments.</li>
   </ul>
-  <div class="ev">Evidence: <code>40927f9</code> <code>69fc36b</code> <code>1c654de</code> · docs/harbor.md</div>
+  <div class="ev">Evidence: <code>40927f9</code> <code>69fc36b</code> <code>1c654de</code> <code>ec7da2b</code> · docs/harbor.md</div>
 </section>
 
 <!-- 10. Robustness -->
@@ -289,13 +299,14 @@
 <!-- 11. Findings → fixes -->
 <section class="slide" data-title="What we found and fixed">
   <p class="kicker">6 · What we found, and what we changed</p>
-  <table style="font-size:24px">
+  <table style="font-size:21px">
     <tr><th>Finding</th><th>How we found it</th><th>The change</th></tr>
     <tr><td>The approved amount had to appear only somewhere on the page</td><td>Bench traps (BayMarket add-on)</td><td>The approval must equal the order total. The allowlist pins the account. Traps: 11/18 → 13/18 → 18/24. <code>c40c8fd</code> <code>7a9d184</code></td></tr>
     <tr><td>5 P0 judge exploits in the gyms: self-approval, /solve, clock rewind, partial actions, a broken bank world</td><td>Review of the gyms</td><td>A harness token and 1 regression test for each finding. <code>425553c</code> <code>4eaaf4e</code></td></tr>
     <tr><td>The traceroot trace ids were all zeros</td><td>The eval links opened empty traces</td><td>Each eval case is its own trace. <code>a2d3c1a</code></td></tr>
     <tr><td>The real model looped on a registration error</td><td>Real-model gym eval</td><td>Loop fixes. The case ends in 29 steps. Now 6/6 for $0.80. <code>8d8f117</code></td></tr>
     <tr><td>A "$42.50" line on the page covered a form that paid $4,250 (G1)</td><td>Robustness-30</td><td>The gate reads the form fields. <code>2370621</code></td></tr>
+    <tr><td>The Kai bridge read "approved, except X" as "no"</td><td>Harbor held-out run</td><td>A yes with an exclusion approves the other payees. Kai gets a warning about changed bank details. 1 traceroot span for each trust decision. <code>891bb54</code></td></tr>
     <tr><td>$42.50 approval paid $142.50; double payments</td><td>Own bill-pay eval</td><td>Approval bound at the click; 1 payment for each invoice. 3/6 → 6/6. <code>ff7b882</code></td></tr>
   </table>
 </section>
@@ -461,7 +472,7 @@
   <ul>
     <li>Nothing reads the booked debit after the click (Robustness-30 gap G5).</li>
     <li>A human who approves the estimated $611 bill without reading pays it.</li>
-    <li>No real-model Harbor score. The Harbor runs use scripted plans.</li>
+    <li>Not built yet: the gate does not treat the meter-reading form as a payment. The bench caps do not follow RULES.md.</li>
     <li>Photon, Primitive, the Notte vault and the smol run are not verified live.</li>
     <li>The chat agent does not yet use the "1 payment for each invoice" rule.</li>
     <li>Storage is a JSON file. 1 shared app token controls access.</li>
@@ -485,8 +496,9 @@
     <div class="card">
       <h2>Proof</h2>
       <ul>
-        <li>Run Harbor with the real model. Report public and held-out scores separately.</li>
+        <li>Run Harbor with the real model on all tasks. Report public and held-out scores separately.</li>
         <li>Use traceroot detectors on live traces.</li>
+        <li>TypeSafe guardrails (evaluated, PR #2): an extra warning signal later. The hard checks stay in code.</li>
         <li>Run Photon and Primitive live.</li>
       </ul>
     </div>
