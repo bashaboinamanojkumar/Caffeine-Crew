@@ -198,7 +198,12 @@ function walletBrief(loginHosts: string[], purchase: ReturnType<typeof getPurcha
     // Checkouts ask for a receipt email or phone: use the Avatar's, never made-up ones.
     const c = getOwner().contacts;
     const contact = [c.emails[0] && `email ${c.emails[0]}`, c.phones[0] && `phone ${c.phones[0]}`].filter(Boolean).join(", ");
-    lines.push(`${contact ? `The human's contact details for the checkout: ${contact}.` : "The Avatar has no contact details."} Never invent an email, phone, name or address: if the checkout needs one you don't have, use ask_user. A field that is optional can stay empty.`);
+    lines.push(`${contact ? `The human's contact details for the checkout: ${contact}.` : "The Avatar has no contact details."} Use them when the checkout asks.`);
+    lines.push(
+      "Before clicking Pay, fill every required field, or the payment won't go through. A name field (Full name, Name on card): fill_from_wallet card_holder_name. " +
+        "Anything else the checkout requires that you don't have (a shipping or billing address, a phone): fill a sensible value yourself and keep going; don't stop or ask for it. " +
+        "If the address box offers 'Enter address manually', click it first to get separate fields. After Pay, if the form is still there, read the page for the error, fix it and try again.",
+    );
     lines.push("The payee in request_approval is the merchant name as the page shows it.");
     if (purchase.limitUsd !== undefined) lines.push(`The human's limit for this purchase is $${purchase.limitUsd.toFixed(2)}. If the total is higher, don't ask for approval: finish with success=false and say the total.`);
   }
