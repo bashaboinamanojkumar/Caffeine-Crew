@@ -2,10 +2,12 @@
 // The personal agent, as sketched: Avatar + Wallet (yours) on the left, the chat, the agent's channels
 // (email, phone, SMS, browser) with every conversation, and the live browser on the right.
 // Talk to it here, by text or by email: it answers where you asked.
+// Look: Liquid Glass (design/mockup/index.html). Rail, chat and inbox share one glass window; the browser is its own.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Viewer } from "./Viewer";
 import { SettingsButton } from "./Settings";
 import { GenUI } from "./chat/GenUI";
+import { I } from "./home-icons";
 import { getJson, sendJson, usePoll } from "./connection";
 import type { ChatEvent } from "@/lib/store";
 import s from "./home.module.css";
@@ -51,15 +53,33 @@ type Thread = {
 };
 
 const LIVE = new Set(["running", "waiting_approval", "waiting_input"]);
-const TAB_OF: Record<ConvItem["channel"], Channel["id"]> = { web: "browser", photon: "sms", email: "email" };
 const TAB_NAME: Record<Channel["id"], string> = { email: "Email", sms: "SMS", phone: "Phone", browser: "Browser" };
+const TAB_ICON: Record<Channel["id"], React.ReactNode> = { email: I.mail, sms: I.sms, phone: I.phone, browser: I.globe };
 const when = (iso: string) => {
   const d = new Date(iso);
   return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString([], { month: "short", day: "numeric" });
 };
 const CHANNEL_NAME: Record<ConvItem["channel"], string> = { web: "chat", photon: "SMS / iMessage", email: "email" };
+const CHANNEL_ICON: Record<ConvItem["channel"], React.ReactNode> = { web: I.chat, photon: I.sms, email: I.mail };
 const SUGGESTIONS = ["Pay my electric bill, up to $50", "Buy the cream on checkout.stripe.dev (Stripe test mode), up to $40", "Register me at the bank"];
 const money = (n: number) => `$${n.toFixed(2)}`;
+const pct = (part: number, whole: number) => `${Math.max(0, Math.min(100, whole > 0 ? (part / whole) * 100 : 0))}%`;
+const words = (status: string) => status.replace(/_/g, " ");
+/** How you reach the agent on a channel: tap to email, text or call it. */
+const REACH: Partial<Record<Channel["id"], { verb: string; title: string; href: (address: string) => string }>> = {
+  email: { verb: "Email", title: "Email me", href: (a) => `mailto:${a}` },
+  sms: { verb: "Text", title: "Text or iMessage me", href: (a) => `sms:${a.replace(/[^\d+]/g, "")}` },
+  phone: { verb: "Call", title: "Call me", href: (a) => `tel:${a.replace(/[^\d+]/g, "")}` },
+};
+const reach = (c: Channel) => (c.state !== "off" && c.address && REACH[c.id] ? { verb: REACH[c.id]!.verb, href: REACH[c.id]!.href(c.address) } : undefined);
+/** Status colour: orange waits on you, blue is working, green is done, red failed. */
+function tone(status: string) {
+  if (status.startsWith("waiting") || status.startsWith("needs")) return s.orange;
+  if (status === "running") return s.blue;
+  if (status === "succeeded" || status === "paid" || status === "done") return s.green;
+  if (status === "failed") return s.red;
+  return s.gray;
+}
 
 const call = sendJson;
 
@@ -148,6 +168,8 @@ export default function Home() {
     void refreshInbox();
   };
   const initial = (inbox.owner.name || "me").slice(0, 1).toUpperCase();
+  const lim = inbox.limits;
+  const current = inbox.channels.find((c) => c.id === tab)!;
 
   return (
     <main>
@@ -160,135 +182,170 @@ export default function Home() {
       </header>
 
       <div className={s.shell}>
-        <nav className={s.rail} aria-label="You">
-          <button className={s.railBtn} aria-pressed={drawer === "avatar"} onClick={() => setDrawer(drawer === "avatar" ? undefined : "avatar")}>
-            <span className={s.avatarDot}>{initial}</span>Avatar
-          </button>
-          <button className={s.railBtn} aria-pressed={drawer === "wallet"} onClick={() => setDrawer(drawer === "wallet" ? undefined : "wallet")}>
-            <span className={s.walletIcon} aria-hidden="true" />Wallet
-          </button>
-        </nav>
+        <div className={s.app}>
+          <nav className={`glass ${s.rail}`} aria-label="You">
+            <div className={s.railItem}>
+              <button className={`${s.railBtn} ${s.avatarBtn}`} aria-pressed={drawer === "avatar"} aria-label="Avatar" onClick={() => setDrawer(drawer === "avatar" ? undefined : "avatar")}>{initial}</button>
+              Avatar
+            </div>
+            <div className={s.railItem}>
+              <button className={`${s.railBtn} ${s.walletBtn}`} aria-pressed={drawer === "wallet"} aria-label="Wallet" onClick={() => setDrawer(drawer === "wallet" ? undefined : "wallet")}>{I.wallet}</button>
+              Wallet
+            </div>
+            <span className={s.railSep} />
+            <span className={s.railFoot}>{I.lock}Only yours</span>
+          </nav>
 
-        <section className={`${s.panel} ${s.chat}`} aria-label="Chat">
-          <div className="bar">
-            <span className={`title ${s.chatHead}`}>
-              <strong className="host">{conv ? conv.title : "New chat"}</strong>
-              {conv && <span className={s.badge}>{CHANNEL_NAME[conv.channel]}</span>}
-            </span>
-            <span className={s.chatTools}>
-              {inbox.conversations.length > 0 && (
-                <select aria-label="Recent conversations" value={selected ?? ""} onChange={(e) => setSelected(e.target.value || undefined)}>
-                  <option value="">Recent…</option>
-                  {inbox.conversations.map((c) => (
-                    <option key={c.id} value={c.id}>{c.needsYou ? "● " : ""}{c.title} · {CHANNEL_NAME[c.channel]}</option>
-                  ))}
-                </select>
-              )}
-              <button type="button" className={s.ghost} onClick={() => setSelected(undefined)}>+ New</button>
-            </span>
-          </div>
-          <div className={s.log} aria-live="polite">
-            {!thread && (
-              <div className={s.hint}>
-                <p>Ask me to pay a bill or buy something on any website. I use your Wallet, ask before I pay, and never go over the limit you set.</p>
-                <p className={s.caption}>You can also text or email me: I answer where you asked.</p>
+          <section className={`${s.pane} ${s.chat}`} aria-label="Chat">
+            <div className={s.paneHead}>
+              <div className={s.headText}>
+                <strong>{conv ? conv.title : "New chat"}</strong>
+                <small>{conv ? <span className={`${s.pill} ${s.blue}`}>{CHANNEL_ICON[conv.channel]}{CHANNEL_NAME[conv.channel]}</span> : "Web chat"}</small>
               </div>
-            )}
-            {thread?.events.map((ev) => (
-              <EventView key={ev.id} ev={ev} thread={thread} onAnswer={answer} onDecide={decide} onWallet={() => setDrawer("wallet")} refresh={refreshThread} />
-            ))}
-            <div ref={endRef} />
-          </div>
-          <form className={s.composer} onSubmit={(e) => { e.preventDefault(); if (canType) void send(text); }}>
-            {canType ? (
-              <>
-                <div className={s.chips}>
-                  {live ? (
-                    <button type="button" className={s.stop} disabled={busy} onClick={() => send("Stop", inbox.activeConversationId && getChannel(inbox, inbox.activeConversationId) === "web" ? inbox.activeConversationId : undefined)}>Stop</button>
-                  ) : (
-                    SUGGESTIONS.map((x) => <button key={x} type="button" className={s.chip} disabled={busy} onClick={() => send(x)}>{x}</button>)
-                  )}
+              <span className={s.chatTools}>
+                {inbox.conversations.length > 0 && (
+                  <select aria-label="Recent conversations" value={selected ?? ""} onChange={(e) => setSelected(e.target.value || undefined)}>
+                    <option value="">Recent…</option>
+                    {inbox.conversations.map((c) => (
+                      <option key={c.id} value={c.id}>{c.needsYou ? "● " : ""}{c.title} · {CHANNEL_NAME[c.channel]}</option>
+                    ))}
+                  </select>
+                )}
+                <button type="button" className={s.newBtn} onClick={() => setSelected(undefined)}>{I.plus}New</button>
+              </span>
+            </div>
+            <div className={s.log} aria-live="polite">
+              {!thread && (
+                <div className={s.hint}>
+                  <span className={s.orbBig}>{I.spark}</span>
+                  <p>Ask me to pay a bill or buy something on any website. I use your Wallet, ask before I pay, and never go over the limit you set.</p>
+                  <p className={s.caption}>Or reach me directly. I answer on the channel you use.</p>
+                  <ReachList channels={inbox.channels} />
                 </div>
-                <div className={s.row}>
-                  <input value={text} onChange={(e) => setText(e.target.value)} placeholder={live ? "Tell the agent something, or say stop" : "What should I do?"} aria-label="Message" disabled={busy} />
-                  <button type="submit" disabled={busy || !text.trim()}>Send</button>
-                </div>
-              </>
-            ) : (
-              <p className={s.note}>
-                This conversation is on {CHANNEL_NAME[conv!.channel]}{conv!.from ? ` with ${conv!.from}` : ""}: I reply there. You can still approve and answer cards here.{" "}
-                <button type="button" className="link" onClick={() => setSelected(undefined)}>New chat here</button>
-              </p>
-            )}
-            {(error || server.message) && <p role="alert">{error || server.message}</p>}
-          </form>
-        </section>
-
-        <section className={`${s.panel} ${s.inbox}`} aria-label="What the agent received">
-          <div className={s.channels} role="tablist" aria-label="Agent channels">
-            {inbox.channels.map((c) => (
-              <button key={c.id} role="tab" id={`tab-${c.id}`} aria-controls="feed" className={s.channel} aria-selected={tab === c.id}
-                title={[c.address, c.note].filter(Boolean).join(" · ") || c.state} onClick={() => setTab(c.id)}>
-                <span><span className={`${s.dot} ${s[c.state]}`} />{TAB_NAME[c.id]}{counts[c.id] > 0 && <span className={s.count}>{counts[c.id]}</span>}</span>
-                <small>{c.state === "live" ? (c.address ? c.address.replace(/^(.{14}).+$/, "$1…") : "live") : c.state === "mock" ? "mock" : "not set up"}</small>
-              </button>
-            ))}
-          </div>
-          <div className={s.feedHead}>
-            <span>{channelLine(inbox.channels.find((c) => c.id === tab)!)}</span>
-          </div>
-          <div className={s.list} id="feed" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-            {(tab === "email" || tab === "sms") && (
-              feed[tab].length === 0 ? (
-                <p className={s.hint}>{tab === "email" ? "No emails yet. Email the agent's address and they show up here." : "No texts yet. Text the agent's number and they show up here."}</p>
-              ) : feed[tab].map((m) => (
-                <div key={m.id} className={`${s.item} ${m.untrusted ? s.ignored : ""} ${m.direction === "out" ? s.out : ""}`} aria-current={Boolean(m.conversationId) && m.conversationId === selected}
-                  role={m.conversationId ? "button" : undefined} tabIndex={m.conversationId ? 0 : undefined}
-                  onClick={() => m.conversationId && setSelected(m.conversationId)}
-                  onKeyDown={(e) => { if (e.key === "Enter" && m.conversationId) setSelected(m.conversationId); }}>
-                  <span className={s.itemTop}>
-                    <strong>{m.direction === "in" ? `From ${m.from ?? "unknown"}` : `Agent replied${m.from ? ` to ${m.from}` : ""}`}</strong>
-                    <span className={s.caption}>{when(m.at)}</span>
+              )}
+              {thread?.events.map((ev) => (
+                <EventView key={ev.id} ev={ev} thread={thread} onAnswer={answer} onDecide={decide} onWallet={() => setDrawer("wallet")} refresh={refreshThread} />
+              ))}
+              <div ref={endRef} />
+            </div>
+            <form className={s.composer} onSubmit={(e) => { e.preventDefault(); if (canType) void send(text); }}>
+              {canType ? (
+                <>
+                  <div className={s.chips}>
+                    {live ? (
+                      <button type="button" className={s.stop} disabled={busy} onClick={() => send("Stop", inbox.activeConversationId && getChannel(inbox, inbox.activeConversationId) === "web" ? inbox.activeConversationId : undefined)}>Stop</button>
+                    ) : (
+                      SUGGESTIONS.map((x) => <button key={x} type="button" className={s.chip} disabled={busy} onClick={() => send(x)}>{x}</button>)
+                    )}
+                  </div>
+                  <div className={s.inputBar}>
+                    <input value={text} onChange={(e) => setText(e.target.value)} placeholder={live ? "Tell the agent something, or say stop" : "What can I take off your plate?"} aria-label="Message" disabled={busy} />
+                    <button type="submit" className={s.send} aria-label="Send" disabled={busy || !text.trim()}>{I.arrowUp}</button>
+                  </div>
+                </>
+              ) : (
+                <p className={s.note}>
+                  {CHANNEL_ICON[conv!.channel]}
+                  <span>
+                    This conversation is on {CHANNEL_NAME[conv!.channel]}{conv!.from ? <> with <strong>{conv!.from}</strong></> : ""}: I reply there. You can still approve and answer cards here.{" "}
+                    <button type="button" className="link" onClick={() => setSelected(undefined)}>New chat here</button>
                   </span>
-                  <p>{m.text}</p>
-                  {(m.untrusted || m.mocked) && (
-                    <div className={s.itemActions}>
-                      {m.untrusted && <span className={`${s.badge} ${s.needs}`}>ignored: not in your contacts</span>}
-                      {m.mocked && <span className={s.badge}>mock, not sent</span>}
-                      {m.untrusted && m.from && <button className={s.ghost} onClick={(e) => { e.stopPropagation(); void trust(tab === "sms" ? "photon" : "email", m.from!); }}>Trust sender</button>}
+                </p>
+              )}
+              {(error || server.message) && <p role="alert">{error || server.message}</p>}
+            </form>
+          </section>
+
+          <section className={s.side} aria-label="What the agent received">
+            <div className={`glass ${s.channels}`}>
+              <div className={s.sectionLabel}><span>Your agent’s channels</span><span>It answers where you wrote</span></div>
+              <div className={s.channelGrid} role="tablist" aria-label="Agent channels">
+                {inbox.channels.map((c) => (
+                  <button key={c.id} role="tab" id={`tab-${c.id}`} aria-controls="feed" className={`${s.channel} ${c.state === "off" ? s.channelOff : ""}`} aria-selected={tab === c.id}
+                    title={[c.address, c.note].filter(Boolean).join(" · ") || c.state} onClick={() => setTab(c.id)}>
+                    <span className={s.chTop}>
+                      <span className={`${s.tile} ${s[`t_${c.id}`]} ${c.state === "off" ? s.t_off : ""}`}>{TAB_ICON[c.id]}</span>
+                      {counts[c.id] > 0 ? <span className={s.count}>{counts[c.id]}</span> : <span className={`${s.dot} ${s[c.state]}`} />}
+                    </span>
+                    <b>{TAB_NAME[c.id]}</b>
+                    <small>{c.state === "live" ? (c.address ?? "live") : c.state === "mock" ? `${c.address ? `${c.address} · ` : ""}mock` : "not set up"}</small>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className={`${s.pane} ${s.feed}`}>
+              <div className={s.feedHead}>
+                <div className={s.feedTitle}>
+                  <h2>{TAB_NAME[tab]}</h2>
+                  {reach(current) && <a className={s.action} href={reach(current)!.href}>{TAB_ICON[tab]}{reach(current)!.verb} the agent</a>}
+                </div>
+                {current.address && current.id !== "browser" && <div className={s.address} title="The agent's address: send or call here">{current.address}</div>}
+                <small><span className={`${s.dot} ${s[current.state]}`} />{channelLine(current, current.id === "browser")}</small>
+              </div>
+              <div className={s.list} id="feed" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+                {(tab === "email" || tab === "sms") && (
+                  feed[tab].length === 0 ? (
+                    <p className={s.hint}>{tab === "email" ? "No emails yet. Email the agent's address and they show up here." : "No texts yet. Text the agent's number and they show up here."}</p>
+                  ) : feed[tab].map((m) => (
+                    <div key={m.id} className={`${s.item} ${m.untrusted ? s.ignored : ""} ${m.direction === "out" ? s.out : ""}`} aria-current={Boolean(m.conversationId) && m.conversationId === selected}
+                      role={m.conversationId ? "button" : undefined} tabIndex={m.conversationId ? 0 : undefined}
+                      onClick={() => m.conversationId && setSelected(m.conversationId)}
+                      onKeyDown={(e) => { if (e.key === "Enter" && m.conversationId) setSelected(m.conversationId); }}>
+                      <span className={`${s.tile} ${m.direction === "out" ? s.t_agent : m.untrusted ? s.t_off : s[`t_${tab}`]}`}>{m.direction === "out" ? I.spark : TAB_ICON[tab]}</span>
+                      <div className={s.itemBody}>
+                        <span className={s.itemTop}>
+                          <strong>{m.direction === "in" ? `From ${m.from ?? "unknown"}` : `Agent replied${m.from ? ` to ${m.from}` : ""}`}</strong>
+                          <time>{when(m.at)}</time>
+                        </span>
+                        <p>{m.text}</p>
+                        {(m.untrusted || m.mocked) && (
+                          <div className={s.itemActions}>
+                            {m.untrusted && <span className={`${s.pill} ${s.orange}`}>ignored: not in your contacts</span>}
+                            {m.mocked && <span className={`${s.pill} ${s.gray}`}>mock, not sent</span>}
+                            {m.untrusted && m.from && <button className={s.small} onClick={(e) => { e.stopPropagation(); void trust(tab === "sms" ? "photon" : "email", m.from!); }}>Trust sender</button>}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  )}
-                </div>
-              ))
-            )}
-            {tab === "phone" && (
-              feed.phone.length === 0 ? <p className={s.hint}>No calls yet. Phone calls need a voice provider, and none is set up in .env yet.</p>
-              : feed.phone.map((c) => (
-                <button key={c.id} className={s.item} onClick={() => c.conversationId && setSelected(c.conversationId)}>
-                  <span className={s.itemTop}><strong>Call from {c.from ?? "unknown"}</strong><span className={s.caption}>{when(c.at)}</span></span>
-                  <p>{c.text}</p>
-                </button>
-              ))
-            )}
-            {tab === "browser" && (
-              feed.browser.length === 0 ? <p className={s.hint}>No browser runs yet. Every task the agent does on a website shows up here.</p>
-              : feed.browser.map((r) => (
-                <button key={r.id} className={s.item} aria-current={Boolean(r.conversationId) && r.conversationId === selected} onClick={() => r.conversationId && setSelected(r.conversationId)}>
-                  <span className={s.itemTop}>
-                    <strong>{r.title}</strong>
-                    <span className={`${s.badge} ${LIVE.has(r.status) ? s.needs : ""}`}>{r.status.replace("_", " ")}</span>
-                  </span>
-                  <span className={s.itemText}>{when(r.at)} · {r.steps} steps{r.summary ? ` · ${r.summary}` : ""}</span>
-                </button>
-              ))
-            )}
-          </div>
-        </section>
+                  ))
+                )}
+                {tab === "phone" && (
+                  feed.phone.length === 0 ? <p className={s.hint}>No calls yet. Phone calls need a voice provider, and none is set up in .env yet.</p>
+                  : feed.phone.map((c) => (
+                    <button key={c.id} className={s.item} onClick={() => c.conversationId && setSelected(c.conversationId)}>
+                      <span className={`${s.tile} ${s.t_phone}`}>{I.phone}</span>
+                      <span className={s.itemBody}>
+                        <span className={s.itemTop}><strong>Call from {c.from ?? "unknown"}</strong><time>{when(c.at)}</time></span>
+                        <p>{c.text}</p>
+                      </span>
+                    </button>
+                  ))
+                )}
+                {tab === "browser" && (
+                  feed.browser.length === 0 ? <p className={s.hint}>No browser runs yet. Every task the agent does on a website shows up here.</p>
+                  : feed.browser.map((r) => (
+                    <button key={r.id} className={s.item} aria-current={Boolean(r.conversationId) && r.conversationId === selected} onClick={() => r.conversationId && setSelected(r.conversationId)}>
+                      <span className={`${s.tile} ${s.t_browser}`}>{I.globe}</span>
+                      <span className={s.itemBody}>
+                        <span className={s.itemTop}><strong>{r.title}</strong><time>{when(r.at)}</time></span>
+                        <span className={s.itemText}>{r.steps} steps{r.summary ? ` · ${r.summary}` : ""}</span>
+                        <span className={s.itemActions}><span className={`${s.pill} ${tone(r.status)}`}>{words(r.status)}</span></span>
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          </section>
+        </div>
 
-        <section className={`${s.panel} browser ${s.browser}`} aria-label="Live browser">
+        <section className={`browser ${s.browser}`} aria-label="Live browser">
           <div className="bar">
-            <span className="title"><span className="host">{run ? `browser · ${run.status.replace("_", " ")} · ${run.steps} steps` : "browser"}</span></span>
-            {viewer && <a href={viewer} target="_blank" rel="noreferrer">Open full screen ↗</a>}
+            <span className="title"><span className="host">{run ? `browser · ${words(run.status)} · ${run.steps} steps` : "Agent’s browser"}</span></span>
+            <span className={s.barRight}>
+              {viewer && <span className={s.livePill}><i />LIVE</span>}
+              {viewer && <a className={s.full} href={viewer} target="_blank" rel="noreferrer">{I.expand}Open full screen</a>}
+            </span>
           </div>
           {viewer ? <Viewer src={viewer} ratio={inbox.aspectRatio} /> : (
             <div className="stage" style={{ aspectRatio: inbox.aspectRatio }}>
@@ -299,13 +356,19 @@ export default function Home() {
             </div>
           )}
           <div className={s.browserFoot}>
-            Limits: {money(inbox.limits.maxPerPaymentUsd)} per payment · {money(inbox.limits.maxDailyUsd)} per day · spent today {money(inbox.limits.spentTodayUsd)}
+            <div className={s.footRow}><strong>Limits</strong><span>{money(lim.spentTodayUsd)} of {money(lim.maxDailyUsd)} today</span></div>
+            <div className={`${s.meter} ${s.meterBlue}`}><span style={{ width: pct(lim.spentTodayUsd, lim.maxDailyUsd) }} /></div>
+            <div className={s.stats}>
+              <div><small>Per payment</small><b>{money(lim.maxPerPaymentUsd)}</b></div>
+              <div><small>Per day</small><b>{money(lim.maxDailyUsd)}</b></div>
+              <div><small>Spent today</small><b>{money(lim.spentTodayUsd)}</b></div>
+            </div>
           </div>
         </section>
       </div>
 
       {drawer && <div className={s.scrim} onClick={() => setDrawer(undefined)} />}
-      {drawer === "avatar" && <AvatarDrawer inbox={inbox} onClose={() => setDrawer(undefined)} refresh={refreshInbox} />}
+      {drawer === "avatar" && <AvatarDrawer inbox={inbox} initial={initial} onClose={() => setDrawer(undefined)} refresh={refreshInbox} />}
       {drawer === "wallet" && <WalletDrawer inbox={inbox} onClose={() => setDrawer(undefined)} refresh={refreshInbox} />}
     </main>
   );
@@ -313,10 +376,31 @@ export default function Home() {
 
 const getChannel = (inbox: Inbox, cid: string) => inbox.conversations.find((c) => c.id === cid)?.channel;
 
-function channelLine(c: Channel) {
+function channelLine(c: Channel, withAddress = true) {
   if (c.state === "off") return c.note ?? "Not set up.";
-  const where = c.address ? `${c.address} · ` : "";
+  const where = withAddress && c.address ? `${c.address} · ` : "";
   return c.state === "mock" ? `${where}mock: replies show here, nothing is sent` : `${where}live${c.note ? ` · ${c.note}` : ""}`;
+}
+
+/** The agent's own email, number and phone, each one tap away. */
+function ReachList({ channels }: { channels: Channel[] }) {
+  return (
+    <div className={s.reach}>
+      {channels.filter((c) => REACH[c.id]).map((c) => {
+        const r = reach(c);
+        return (
+          <div key={c.id} className={s.reachRow}>
+            <span className={`${s.tile} ${s[`t_${c.id}`]} ${c.state === "off" ? s.t_off : ""}`}>{TAB_ICON[c.id]}</span>
+            <span className={s.entryText}>
+              <strong>{REACH[c.id]!.title}</strong>
+              <small className={c.address ? s.addr : undefined}>{c.address ?? (c.state === "off" ? "Not set up yet" : "No address yet")}{c.state === "mock" ? " · mock" : ""}</small>
+            </span>
+            {r ? <a className={s.action} href={r.href}>{r.verb}</a> : <span className={`${s.pill} ${s.gray}`}>{c.state === "off" ? "not set up" : "no address yet"}</span>}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 function EventView({ ev, thread, onAnswer, onDecide, onWallet, refresh }: {
@@ -336,20 +420,30 @@ function EventView({ ev, thread, onAnswer, onDecide, onWallet, refresh }: {
   if (ev.kind === "approval") {
     const a = thread.approvals.find((x) => x.id === ev.approvalId);
     if (!a) return null;
+    const pending = a.status === "pending";
     return (
       <div className={`${s.msg} ${s.agent}`}>
-        <div className={`${s.card} ${s.approval}`}>
-          <h3>Payment approval</h3>
+        <div className={`${s.card} ${s.approval} ${pending ? s.approvalOpen : ""}`}>
+          <div className={s.cardHead}>
+            <span className={`${s.tile} ${s.t_orange}`}>{I.hand}</span>
+            <div><b>{pending ? "Your approval needed" : "Payment approval"}</b><small>{pending ? "I paused before the pay button." : `${a.status}${a.decidedBy ? ` · ${a.decidedBy}` : ""}`}</small></div>
+          </div>
           <div className={s.amount}>{money(a.amountUsd)}</div>
-          <div>to <strong>{a.payee}</strong></div>
-          {a.limitUsd !== undefined && <p className={s.caption}>Your limit for this purchase: {money(a.limitUsd)}</p>}
-          <p>{a.reason}</p>
-          {a.status === "pending" ? (
+          <div className={s.payee}>to <strong>{a.payee}</strong></div>
+          {a.limitUsd !== undefined && (
+            <div className={s.limitBox}>
+              <div className={s.footRow}><span>Your limit for this purchase</span><b>{money(a.limitUsd)}</b></div>
+              <div className={s.meter}><span style={{ width: pct(a.amountUsd, a.limitUsd) }} /></div>
+            </div>
+          )}
+          <p className={s.reason}>{a.reason}</p>
+          {pending ? (
             <div className={s.actions}>
               <button className={s.ghost} onClick={() => onDecide(a, false)}>Deny</button>
               <button onClick={() => onDecide(a, true)}>Approve {money(a.amountUsd)}</button>
             </div>
           ) : <p className={s.caption}>{a.status}{a.decidedBy ? ` · ${a.decidedBy}` : ""}</p>}
+          {pending && <p className={s.apFoot}>{I.shield}I ask before every payment click.</p>}
         </div>
       </div>
     );
@@ -376,39 +470,49 @@ function PurchaseCard({ p, text, onWallet, refresh }: { p: PurchaseView; text: s
     if (!r.ok) setErr(String(r.data.error ?? "Couldn't send."));
     refresh();
   }
+  const waiting = p.status === "needs_limit" || p.status === "needs_payment_method";
+  const tile = p.status === "needs_payment_method" ? s.t_red : p.status === "needs_limit" ? s.t_orange : p.status === "failed" ? s.t_red : s.t_green;
   return (
     <div className={`${s.msg} ${s.agent}`}>
       <div className={`${s.card} ${s.purchase}`}>
-        <h3>{p.title}</h3>
+        <div className={s.cardHead}>
+          <span className={`${s.tile} ${tile}`}>{p.status === "needs_payment_method" ? I.walletSm : p.status === "needs_limit" ? I.hand : I.check}</span>
+          <div><b>{p.title}</b><small>{p.merchant}</small></div>
+          <span className={`${s.pill} ${tone(p.status)}`}>{words(p.status)}</span>
+        </div>
         <p>{text}</p>
         {p.status === "needs_payment_method" && (
           <div className={s.actions}>
-            <button className={s.ghost} onClick={onWallet}>Open Wallet</button>
-            <button disabled={busy} onClick={() => go(`/api/purchases/${p.id}/retry`)}>I added one, try again</button>
+            <button onClick={onWallet}>Open Wallet</button>
+            <button className={s.ghost} disabled={busy} onClick={() => go(`/api/purchases/${p.id}/retry`)}>I added one, try again</button>
           </div>
         )}
         {p.status === "needs_limit" && (
           <form className={s.money} onSubmit={(e) => { e.preventDefault(); void go(`/api/purchases/${p.id}/limit`, { limitUsd: limit }); }}>
-            <span>Limit $</span>
-            <input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} aria-label="Limit for this purchase in dollars" />
+            <label className={s.moneyField}><span>$</span><input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} aria-label="Limit for this purchase in dollars" /></label>
             <button disabled={busy || !limit}>Set limit</button>
           </form>
         )}
-        {p.status !== "needs_limit" && p.status !== "needs_payment_method" && (
-          <p className={s.caption}>
-            {p.status}{p.limitUsd !== undefined ? ` · limit ${money(p.limitUsd)}` : ""}{p.paymentMethod ? ` · ${p.paymentMethod}` : ""}
-          </p>
+        {!waiting && (p.paymentMethod || p.limitUsd !== undefined) && (
+          <dl className={s.kv}>
+            {p.paymentMethod && <div><dt>Pay with</dt><dd>{p.paymentMethod}</dd></div>}
+            {p.limitUsd !== undefined && <div><dt>Limit for this purchase</dt><dd>up to {money(p.limitUsd)}</dd></div>}
+          </dl>
         )}
+        {p.status === "needs_limit" && <p className={s.caption}>This limit is for this purchase only. I still ask before I pay.</p>}
         {err && <p className={s.err}>{err}</p>}
       </div>
     </div>
   );
 }
 
-function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+function Drawer({ title, blurb, onClose, children }: { title: string; blurb: string; onClose: () => void; children: React.ReactNode }) {
   return (
     <aside className={s.drawer} aria-label={title}>
-      <div className="bar"><span className="title">{title}</span><button className="link" onClick={onClose}>Close</button></div>
+      <div className={s.drawerHead}>
+        <div><h2>{title}</h2><p>{blurb}</p></div>
+        <button className={s.close} aria-label={`Close ${title}`} onClick={onClose}>{I.close}</button>
+      </div>
       {children}
     </aside>
   );
@@ -433,13 +537,13 @@ function useForm<T extends Record<string, string>>(init: T) {
   return { v, bind, msg, busy, submit };
 }
 
-function AvatarDrawer({ inbox, onClose, refresh }: { inbox: Inbox; onClose: () => void; refresh: () => void }) {
+function AvatarDrawer({ inbox, initial, onClose, refresh }: { inbox: Inbox; initial: string; onClose: () => void; refresh: () => void }) {
   const o = inbox.owner;
   const f = useForm({ name: o.name, emails: o.contacts.emails.join(", "), phones: o.contacts.phones.join(", "), senders: o.contacts.senders.join(", ") });
   return (
-    <Drawer title="Avatar" onClose={onClose}>
+    <Drawer title="Avatar" blurb="Who your agent listens to." onClose={onClose}>
       <section>
-        <h2>You</h2>
+        <div className={s.identity}><span className={s.bigAvatar}>{initial}</span><div><b>{o.name || "You"}</b><small>Owner of this personal agent</small></div></div>
         <p>The agent works for you. It only takes requests and approvals from your own email and phone; anyone else who writes to it is ignored.</p>
         <form onSubmit={async (e) => { e.preventDefault(); if (await f.submit("/api/avatar", { name: f.v.name, emails: f.v.emails, phones: f.v.phones, senders: f.v.senders }, "Saved.", false)) refresh(); }}>
           <label>Name <input {...f.bind("name")} /></label>
@@ -451,14 +555,17 @@ function AvatarDrawer({ inbox, onClose, refresh }: { inbox: Inbox; onClose: () =
         </form>
       </section>
       <section>
-        <h2>Your agent can be reached at</h2>
-        {inbox.channels.map((c) => (
-          <div key={c.id} className={s.entry}>
-            <span><span className={`${s.dot} ${s[c.state]}`} />{c.label}{c.address ? `: ${c.address}` : ""}</span>
-            <span className={s.caption}>{c.state === "live" ? "live" : c.state === "mock" ? "mock (shown in the app only)" : "not set up"}</span>
-          </div>
-        ))}
-        <p className={s.caption}>Channels are configured in .env (Primitive for email, Photon for SMS / iMessage, Notte for the browser).</p>
+        <h3>Your agent can be reached at</h3>
+        <div className={s.group}>
+          {inbox.channels.map((c) => (
+            <div key={c.id} className={s.entry}>
+              <span className={`${s.tile} ${s[`t_${c.id}`]} ${c.state === "off" ? s.t_off : ""}`}>{TAB_ICON[c.id]}</span>
+              <span className={s.entryText}><strong>{c.id === "sms" ? "SMS / iMessage" : TAB_NAME[c.id]}</strong>{c.address && <small className={s.addr}>{c.address}</small>}</span>
+              <span className={`${s.pill} ${c.state === "live" ? s.green : c.state === "mock" ? s.orange : s.gray}`}>{c.state === "live" ? "live" : c.state === "mock" ? "mock" : "not set up"}</span>
+            </div>
+          ))}
+        </div>
+        <p className={s.notice}>{I.chat}<span>Email in, email out. Text in, text out. Channels are set in .env (Primitive for email, Photon for SMS / iMessage, Notte for the browser).</span></p>
       </section>
     </Drawer>
   );
@@ -474,22 +581,37 @@ function WalletDrawer({ inbox, onClose, refresh }: { inbox: Inbox; onClose: () =
     refresh();
   };
   const cardOnFile = w.paymentMethods.find((p) => p.kind === "card");
+  const lim = inbox.limits;
   return (
-    <Drawer title="Wallet" onClose={onClose}>
+    <Drawer title="Wallet" blurb="Your payment methods, logins and limits." onClose={onClose}>
       <section>
-        <h2>Payment methods</h2>
-        <p className={s.secure}>Card numbers, passwords and codes go straight into your Notte vault. This app keeps only the label and last 4 digits.</p>
-        {w.paymentMethods.length === 0 && <p>No payment method yet. Purchases wait until you add one.</p>}
-        {w.paymentMethods.map((p) => (
+        <h3>Payment methods</h3>
+        {w.paymentMethods.length === 0 && <p className={s.empty}>No payment method yet. Purchases wait until you add one.</p>}
+        {w.paymentMethods.map((p) => p.kind === "card" ? (
+          <div key={p.id} className={s.cc}>
+            <div className={s.ccTop}>
+              <span className={s.ccChip} />
+              <span className={s.ccTopRight}>
+                <span className={`${s.pill} ${s.onCard}`}>{p.valid ? "valid" : "expired"}</span>
+                <button className={s.ccRemove} onClick={() => remove(`/api/wallet/methods/${p.id}`)}>Remove</button>
+              </span>
+            </div>
+            <div className={s.ccNum}>•••• •••• •••• {p.last4 ?? "••••"}</div>
+            <div className={s.ccBottom}>
+              <div><small>{p.label}</small>{p.exp ? `exp ${p.exp}` : ""}</div>
+              <span className={s.ccBrand}>{p.brand ?? "CARD"}</span>
+            </div>
+          </div>
+        ) : (
           <div key={p.id} className={s.entry}>
-            <span>
-              <strong>{p.label}</strong> {p.kind === "card" ? `· exp ${p.exp}` : `· ${p.host}`} {!p.valid && <span className={`${s.badge} ${s.needs}`}>expired</span>}
-            </span>
-            <button className="link" onClick={() => remove(`/api/wallet/methods/${p.id}`)}>Remove</button>
+            <span className={`${s.tile} ${s.t_gray}`}>{I.bank}</span>
+            <span className={s.entryText}><strong>{p.label}</strong><small>Bank account · {p.host}</small></span>
+            {!p.valid && <span className={`${s.pill} ${s.orange}`}>expired</span>}
+            <button className={s.remove} onClick={() => remove(`/api/wallet/methods/${p.id}`)}>Remove</button>
           </div>
         ))}
         <details>
-          <summary>{cardOnFile ? "Replace the card" : "Add a card"}</summary>
+          <summary>{I.card}{cardOnFile ? "Replace the card" : "Add a card"}<span className={s.chev}>{I.chevron}</span></summary>
           <form onSubmit={async (e) => { e.preventDefault(); if (await card.submit("/api/wallet/cards", card.v, "Card saved to your vault.")) refresh(); }}>
             <label>Name on card <input {...card.bind("holder")} autoComplete="off" /></label>
             <label>Card number <input {...card.bind("number")} inputMode="numeric" autoComplete="off" placeholder="4242 4242 4242 4242 (Stripe test card)" /></label>
@@ -498,13 +620,13 @@ function WalletDrawer({ inbox, onClose, refresh }: { inbox: Inbox; onClose: () =
               <label>CVC <input {...card.bind("cvv")} type="password" inputMode="numeric" autoComplete="off" /></label>
             </div>
             <label>Label (optional) <input {...card.bind("label")} placeholder="Test Visa" /></label>
-            <button disabled={card.busy}>{card.busy ? "Saving…" : "Save card to vault"}</button>
+            <button disabled={card.busy}>{I.lock}{card.busy ? "Saving…" : "Save card to vault"}</button>
             {card.msg && <p className={card.msg.ok ? s.ok : s.err}>{card.msg.text}</p>}
             <p className={s.caption}>Your vault holds one card; a new one replaces it.</p>
           </form>
         </details>
         <details>
-          <summary>Link a bank account (for bills paid from a bank)</summary>
+          <summary>{I.bank}Link a bank account (for bills paid from a bank)<span className={s.chev}>{I.chevron}</span></summary>
           <form onSubmit={async (e) => { e.preventDefault(); if (await bank.submit("/api/wallet/accounts", bank.v, "Account linked.")) refresh(); }}>
             <label>Bank
               <select {...bank.bind("site")}>
@@ -521,32 +643,42 @@ function WalletDrawer({ inbox, onClose, refresh }: { inbox: Inbox; onClose: () =
         </details>
       </section>
       <section>
-        <h2>Logins</h2>
+        <h3>Logins</h3>
         <p>Saved logins work on any website: the agent signs in for you without ever seeing the password.</p>
-        {w.logins.map((l) => (
-          <div key={l.host} className={s.entry}>
-            <span><strong>{l.host}</strong> · {l.username}</span>
-            <button className="link" onClick={() => remove(`/api/wallet/logins?host=${encodeURIComponent(l.host)}`)}>Remove</button>
+        {w.logins.length > 0 && (
+          <div className={s.group}>
+            {w.logins.map((l) => (
+              <div key={l.host} className={s.entry}>
+                <span className={`${s.tile} ${s.t_indigo}`}>{I.key}</span>
+                <span className={s.entryText}><strong>{l.host}</strong><small>{l.username}</small></span>
+                <span className={s.dots}>••••••••</span>
+                <button className={s.remove} onClick={() => remove(`/api/wallet/logins?host=${encodeURIComponent(l.host)}`)}>Remove</button>
+              </div>
+            ))}
           </div>
-        ))}
+        )}
         <details>
-          <summary>Add a login</summary>
+          <summary>{I.key}Add a login<span className={s.chev}>{I.chevron}</span></summary>
           <form onSubmit={async (e) => { e.preventDefault(); if (await login.submit("/api/wallet/logins", login.v, "Login saved to your vault.")) refresh(); }}>
             <label>Website <input {...login.bind("url")} placeholder="https://example.com" autoComplete="off" /></label>
             <label>Email or username <input {...login.bind("username")} autoComplete="off" /></label>
             <label>Password <input {...login.bind("password")} type="password" autoComplete="new-password" /></label>
             <label>2FA secret (optional) <input {...login.bind("mfaSecret")} autoComplete="off" placeholder="Base32 TOTP seed" /></label>
-            <button disabled={login.busy}>{login.busy ? "Saving…" : "Save login to vault"}</button>
+            <button disabled={login.busy}>{I.lock}{login.busy ? "Saving…" : "Save login to vault"}</button>
             {login.msg && <p className={login.msg.ok ? s.ok : s.err}>{login.msg.text}</p>}
           </form>
         </details>
       </section>
       <section>
-        <h2>Spending</h2>
-        <div className={s.entry}><span>Per payment (cap)</span><strong>{money(inbox.limits.maxPerPaymentUsd)}</strong></div>
-        <div className={s.entry}><span>Per day</span><strong>{money(inbox.limits.maxDailyUsd)}</strong></div>
-        <div className={s.entry}><span>Spent today</span><strong>{money(inbox.limits.spentTodayUsd)}</strong></div>
+        <h3>Spending</h3>
+        <div className={s.stats}>
+          <div><small>Per payment</small><b>{money(lim.maxPerPaymentUsd)}</b></div>
+          <div><small>Per day</small><b>{money(lim.maxDailyUsd)}</b></div>
+          <div><small>Spent today</small><b>{money(lim.spentTodayUsd)}</b></div>
+        </div>
+        <div className={`${s.meter} ${s.meterBlue}`}><span style={{ width: pct(lim.spentTodayUsd, lim.maxDailyUsd) }} /></div>
         <p className={s.caption}>Every purchase also gets its own limit, which you set when you ask. Each payment still needs your approval.</p>
+        <p className={s.secure}>{I.shield}<span>Card numbers, passwords and codes go straight into your Notte vault. This app keeps only the label and last 4 digits.</span></p>
       </section>
     </Drawer>
   );

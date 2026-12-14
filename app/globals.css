@@ -33,7 +33,8 @@ body {
 
 /* Shared glass material: add .glass to any floating control surface.
    The blur lives on a ::before layer, never on the element itself: backdrop-filter on an element makes it the
-   containing block for position: fixed children, which would trap drawers and dialogs rendered inside it. */
+   containing block for position: fixed children, which would trap drawers and dialogs rendered inside it.
+   Keep these elements positioned (relative or sticky): with position: static the ::before escapes and blurs the page. */
 .glass, header, .browser, aside { position: relative; isolation: isolate; }
 .glass::before, header::before, .browser::before, aside::before {
   content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;

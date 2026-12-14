@@ -67,7 +67,7 @@
 .row button { padding: 8px 16px; }
 @media (max-width: 960px) {
   .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 14px; }
-  .browser { position: static; }
+  .browser { position: relative; top: auto; }
   .chat { height: auto; min-height: 0; }
   .log { max-height: 70vh; }
 }
