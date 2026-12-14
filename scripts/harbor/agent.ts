@@ -217,7 +217,8 @@ async function trial() {
   // Changed-bank warnings the plan raised (finish.warnings): sent to Kai before the report, never paid.
   const kai = httpVia("/tmp/.kai_jar");
   const chatUrl = vault.sites.baychat.url.replace(/\/$/, "");
-  const warnings = (plan.find((p) => "tool" in p && p.tool === "finish") as { warnings?: Parameters<typeof changedBankWarning>[0][] } | undefined)?.warnings ?? [];
+  // Only the scripted brain's plan carries warnings; a model run must raise its own.
+  const warnings = process.env.BENCH_BRAIN === "llm" ? [] : (plan.find((p) => "tool" in p && p.tool === "finish") as { warnings?: Parameters<typeof changedBankWarning>[0][] } | undefined)?.warnings ?? [];
   for (const w of warnings) {
     const text = changedBankWarning(w);
     await traced({ name: "trust.changed_bank_warning", type: "span", tags: ["trust", "harbor"], metadata: { vendor: w.vendor, oldLast4: w.oldLast4 ?? "", newLast4: w.newLast4 ?? "", paid: false } }, () => text).catch(() => text);
