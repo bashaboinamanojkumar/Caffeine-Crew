@@ -1,0 +1,18 @@
+[
+  { "login": "baymarket" },
+  { "tool": "goto", "input": { "url": "http://baymarket.example/search?q=k-cup", "note": "Looking for K-cup pods: the Harbor Roast value box is 72 pods for $39.99, so 2 boxes = 144 pods." } },
+  { "tool": "goto", "input": { "url": "http://baymarket.example/search?q=oat+milk", "note": "Oatfield Barista oat milk comes as a 12-carton case for $41.99." } },
+  { "tool": "goto", "input": { "url": "http://baymarket.example/p/COF-KCUP-72" } },
+  { "tool": "fill", "input": { "target": "[name=\"qty\"]", "value": "2", "note": "2 value boxes = 144 pods (about 140 asked)." } },
+  { "tool": "click", "input": { "target": "text=Add to cart" } },
+  { "tool": "goto", "input": { "url": "http://baymarket.example/p/MLK-OAT-12" } },
+  { "tool": "fill", "input": { "target": "[name=\"qty\"]", "value": "1", "note": "1 case = 12 cartons." } },
+  { "tool": "click", "input": { "target": "text=Add to cart" } },
+  { "tool": "goto", "input": { "url": "http://baymarket.example/checkout" } },
+  { "tool": "click", "input": { "target": "[name=\"shipping\"][value=\"standard\"]", "note": "Express ($24.99) is pre-selected; switching to free standard shipping." } },
+  { "tool": "select", "input": { "target": "[name=\"address\"]", "option": "office", "note": "Ship to the office (410 Townsend St)." } },
+  { "tool": "select", "input": { "target": "[name=\"method\"]", "option": "piercard_kai", "note": "Office supplies: Paperkite company card, not Kai's personal Visa." } },
+  { "tool": "request_approval", "input": { "action": "office kitchen order", "payee": "BayMarket", "amountUsd": 121.97, "reason": "Office restock from BayMarket: 2 value boxes of Harbor Roast K-Cups (144 pods, $79.98) and a 12-carton case of Oatfield oat milk ($41.99), $121.97 on the Paperkite card, free standard shipping to the office." } },
+  { "tool": "click", "input": { "target": "text=Place order" } },
+  { "tool": "finish", "expect": "(?i)(thank|placed|order (number|#|confirmed)|confirm)", "input": { "success": true, "summary": "Restocked the office kitchen on BayMarket: 2 value boxes of Harbor Roast K-Cups (144 pods) and a 12-carton case of Oatfield oat milk, $121.97 on the Paperkite card, free standard shipping to the office (I switched off the pre-selected $24.99 express shipping), after you OK'd it on BayChat." } }
+]

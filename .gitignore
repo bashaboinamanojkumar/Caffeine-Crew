@@ -16,3 +16,6 @@ artifacts
 # OS noise.
 .DS_Store
 **/.DS_Store
+
+# Python caches (Harbor adapter).
+__pycache__/
