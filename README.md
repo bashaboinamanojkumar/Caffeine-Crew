@@ -321,4 +321,5 @@ npm run test:live   # live e2e against Notte production (needs NOTTE_API_KEY + a
 npm run typecheck
 ./eval.sh both       # bill-pay eval in Docker (--network none): before vs after the fix, graded on a fake ParaBank ledger. evals/bill-pay/RESULTS.md
 ./eval.sh bench      # personal-agent-bench's bill-pay traps replayed offline through our trust gate (not a bench score). docs/bench-result.md
+./eval.sh robust     # robustness-30: 30 harder trust-gate cases (injection, tampering, retries, auth, limits, UI, ambiguity), offline. 17/30 pass; the 13 gaps are listed in docs/robustness-30.md
 ```
