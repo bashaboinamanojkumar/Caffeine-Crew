@@ -35,9 +35,11 @@ W=/workspace # persists across stop/start in a smol cloud machine
 PASS_THROUGH="LLM_PROVIDER LLM_MODEL LLM_BASE_URL MAX_PER_PAYMENT_USD MAX_DAILY_USD ALLOWED_PAYEES
   APPROVAL_TIMEOUT_SEC TRACEROOT_HOST_URL TRACEROOT_ENABLED TRACEROOT_GIT_REPO TRACEROOT_GIT_REF
   PHOTON_PROJECT_ID PHOTON_SPACE_ID PHOTON_MOCK PRIMITIVE_FROM PRIMITIVE_MOCK NOTIFY_EMAIL
-  NOTTE_VIEWPORT_WIDTH NOTTE_VIEWPORT_HEIGHT NOTTE_PROXY_COUNTRY NOTTE_PROXY_CITY"
-# Secrets the app needs as real values: webhook signatures are checked in the app, not sent anywhere.
-PLAIN_SECRETS="PHOTON_WEBHOOK_SECRET PRIMITIVE_WEBHOOK_SECRET"
+  NOTTE_VIEWPORT_WIDTH NOTTE_VIEWPORT_HEIGHT NOTTE_PROXY_COUNTRY NOTTE_PROXY_CITY
+  OWNER_PHONE ELEVENLABS_AGENT_ID PHOTON_VOICE_NUMBER"
+# Secrets the app needs as real values: webhook signatures and the phone agent's secret are checked in
+# the app, not sent anywhere. (The ElevenLabs API key stays off the machine: only setup-voice.ts uses it.)
+PLAIN_SECRETS="PHOTON_WEBHOOK_SECRET PRIMITIVE_WEBHOOK_SECRET VOICE_LLM_SECRET ELEVENLABS_WEBHOOK_SECRET"
 
 # The machine's own workload. It waits for the first build, then runs `next start` from the
 # current release and restarts it whenever it exits, so a deploy restarts the server by killing it.
