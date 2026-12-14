@@ -8,7 +8,16 @@ import { notify } from "../adapters/notify";
 import { getChore } from "../agent/chores";
 import type { Browser } from "./browser";
 import { runReactLoop, type Brain, type LoopOptions } from "./loop";
-import { postEvent, registerRun, unregisterRun, onStop, activeRuns } from "./chat";
+import { postEvent, registerRun, unregisterRun, onStop, activeRuns, requestStop, StopError } from "./chat";
+
+const envNum = (name: string, fallback: number) => {
+  const n = Number(process.env[name]);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+/** How many tasks may run at once. A local Chrome window can only do one. */
+export const maxParallelRuns = () => (process.env.CHAT_BROWSER === "local" ? 1 : envNum("MAX_PARALLEL_RUNS", 3));
+/** Minutes before a task is stopped for taking too long. */
+export const maxRunMinutes = () => envNum("RUN_MAX_MINUTES", 15);
 import { clearSecrets } from "./secrets";
 import { preloadVaultSecrets } from "../vault";
 import { chatTask, defaultTarget, gymBase, rewardsBase, type ChatTaskId, type Target } from "./tasks";
@@ -142,8 +151,13 @@ export function startChatRun(
   userId = "me",
   ctx: RunContext = {},
 ): { run?: Run; reason?: string; done?: Promise<Run> } {
-  const busy = activeRuns()[0];
-  if (busy) return { reason: `A run is already going (${busy.status.replace("_", " ")}). Say "stop" to end it first.` };
+  // Several tasks can run at once: one per conversation, up to MAX_PARALLEL_RUNS (a local Chrome: one).
+  const active = activeRuns();
+  const here = ctx.conversationId ? active.find((r) => r.conversationId === ctx.conversationId) : undefined;
+  if (here) return { reason: `This chat already has a task going (${here.status.replace("_", " ")}). Say "stop" to end it, or start a new chat.` };
+  const cap = maxParallelRuns();
+  if (active.length >= cap)
+    return { reason: `${active.length} task${active.length === 1 ? " is" : "s are"} already going, the most I run at once. Say "stop" in one of them, or wait for one to finish.` };
   if (taskId === "web" && !ctx.task) return { reason: "No task to run." };
   const t = ctx.task ?? chatTask(taskId as ChatTaskId, target);
   const run: Run = {
@@ -189,10 +203,23 @@ function walletBrief(loginHosts: string[], purchase: ReturnType<typeof getPurcha
 async function execute(run: Run, taskId: ChatTaskId | "web", target: Target, deps: ChatRunDeps, t: ChatTask): Promise<Run> {
   initTracing();
   const signal = registerRun(run.id);
+  // No task runs forever: past the time limit it is stopped like a "stop" from you.
+  const limitMin = maxRunMinutes();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    void requestStop(run.id, "the time limit");
+  }, limitMin * 60_000);
   const patch = (p: Partial<Run>) => update((db) => Object.assign(db.runs.find((r) => r.id === run.id)!, p));
   let browser: Browser | undefined;
   try {
-    await observe({ name: `chat.${taskId}`, type: "agent", userId: run.userId, sessionId: run.id }, async () => {
+    // A stop (yours, or the time limit) ends the run even if the browser hangs mid-call.
+    const stopped = new Promise<never>((_, reject) => {
+      if (signal.aborted) reject(new StopError());
+      signal.addEventListener("abort", () => reject(new StopError()), { once: true });
+    });
+    stopped.catch(() => {});
+    await Promise.race([stopped, observe({ name: `chat.${taskId}`, type: "agent", userId: run.userId, sessionId: run.id }, async () => {
       // Only a real, exporting trace gets a link in the chat.
       if (tracingActive()) patch({ traceId: getCurrentTraceId() });
       // A local Chrome has no Notte profile.
@@ -249,7 +276,7 @@ async function execute(run: Run, taskId: ChatTaskId | "web", target: Target, dep
       });
 
       if (result.outcome === "stopped") {
-        patch({ status: "failed", stopped: true, summary: "Stopped by you." });
+        patch({ status: "failed", stopped: true, summary: timedOut ? `Took longer than ${limitMin} minutes, so I stopped it. Ask again to retry.` : "Stopped by you." });
         return;
       }
       if (result.outcome !== "finished") {
@@ -281,13 +308,18 @@ async function execute(run: Run, taskId: ChatTaskId | "web", target: Target, dep
         summary: result.finished!.summary + judged,
         error: result.finished!.success && !verified ? "The agent said it was done, but the page check didn't confirm it." : undefined,
       });
-    });
+    })]);
   } catch (e) {
-    patch({ status: "failed", error: e instanceof Error ? e.message : String(e) });
+    if (e instanceof StopError || signal.aborted) {
+      const r = read().runs.find((x) => x.id === run.id);
+      if (r && !r.endedAt && r.status !== "succeeded")
+        patch({ status: "failed", stopped: true, summary: timedOut ? `Took longer than ${limitMin} minutes, so I stopped it. Ask again to retry.` : "Stopped by you." });
+    } else patch({ status: "failed", error: e instanceof Error ? e.message : String(e) });
   } finally {
     await Promise.resolve(browser?.close()).catch(() => {});
     // Export this run's spans while its secrets are still known, so traceroot's redact hook can mask them.
     await flushTraces();
+    clearTimeout(timer);
     clearSecrets(run.id);
     unregisterRun(run.id);
     setTimeout(() => screens().delete(run.id), 60_000);

@@ -518,13 +518,18 @@ describe("traceroot", () => {
   });
 });
 
-describe("one run at a time", () => {
-  it("refuses to start a second run while one is going", async () => {
+describe("parallel runs", () => {
+  it("refuses a run past MAX_PARALLEL_RUNS", async () => {
     const m = await load();
     const bank = new FakeParaBank();
     const r = await startRun(m, bank, [login[0]]);
     await until(() => m.chatEvents(r.runId).some((e) => e.kind === "ask"));
-    expect(m.startChatRun("pay-bill", {}).reason).toMatch(/already going/);
+    process.env.MAX_PARALLEL_RUNS = "1";
+    try {
+      expect(m.startChatRun("pay-bill", {}).reason).toMatch(/already going, the most I run at once/);
+    } finally {
+      delete process.env.MAX_PARALLEL_RUNS;
+    }
     await m.requestStop(r.runId, "test");
     await r.done;
   });

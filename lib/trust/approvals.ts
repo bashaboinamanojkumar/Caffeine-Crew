@@ -48,7 +48,10 @@ export function consumeApproval(runId: string): Approval | undefined {
 export async function requestApproval(input: ApprovalInput, opts: { waitMs?: number; pollMs?: number } = {}): Promise<Approval> {
   const submitted = read().approvals.filter((a) => a.status === "approved" && a.used);
   const dup = checkDuplicate(input, submitted.map((a) => ({ invoiceId: a.invoiceId, payee: a.payee, amountUsd: a.amountUsd, runId: a.runId, at: a.usedAt ?? a.decidedAt ?? a.createdAt })));
-  const spent = spentTodayUsd();
+  // Tasks run side by side: payments other runs are still waiting on count toward today's cap too.
+  const today = new Date().toISOString().slice(0, 10);
+  const pendingElsewhere = read().approvals.filter((a) => a.status === "pending" && a.runId !== input.runId && a.createdAt.startsWith(today)).reduce((s, a) => s + a.amountUsd, 0);
+  const spent = spentTodayUsd() + pendingElsewhere;
   const limit = dup.ok ? checkSpend(input, spent, config.trust) : dup;
   // The hard-limit decision as its own span, so the trace shows the cap being enforced (judging criterion 03).
   // Not awaited: the approval must be stored before the first await (the chat agent reads it right away).

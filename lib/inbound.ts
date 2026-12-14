@@ -12,6 +12,7 @@ import { parseApprovalReply } from "./adapters/webhooks";
 import { startRunInBackground } from "./runner";
 import { isStopIntent, postEvent, activeRuns } from "./react-agent/chat";
 import { stopAll } from "./react-agent/handle";
+import { requestStop } from "./react-agent/chat";
 import { startChatRun, type ChatRunDeps } from "./react-agent/start";
 import { chatTask, type ChatTask } from "./react-agent/tasks";
 import { isTrusted, type Channel } from "./owner";
@@ -141,8 +142,10 @@ export async function handleInbound(m: Inbound, deps: InboundDeps = {}): Promise
   if (isStopIntent(text)) {
     const open = openPurchase(conv.id);
     if (open) updatePurchase(open.id, { status: "cancelled" });
-    const n = await stopAll(m.channel);
-    return say(n ? "Stopped. Pending approvals are denied and the browser is closed." : open ? "Cancelled. I won't buy it." : "Nothing is running.");
+    // This chat's task if it has one; said anywhere else, stop means stop everything.
+    const mine = activeRuns().filter((r) => r.conversationId === conv.id);
+    const n = mine.length ? (await Promise.all(mine.map((r) => requestStop(r.id, m.channel)))).filter(Boolean).length : await stopAll(m.channel);
+    return say(n ? `Stopped${n > 1 ? ` ${n} tasks` : ""}. Pending approvals are denied and the browser is closed.` : open ? "Cancelled. I won't buy it." : "Nothing is running.");
   }
 
   // 2. "yes abc123" / "no abc123" over text or email. In the web chat, the Approve button on the card decides.
@@ -176,13 +179,9 @@ export async function handleInbound(m: Inbound, deps: InboundDeps = {}): Promise
     if (limit !== undefined) return applyLimit(open.id, limit, deps, say);
   }
 
-  // 4. A run is going: in this conversation, the text is a note for the agent; elsewhere, we're busy.
-  const busy = activeRuns()[0];
-  if (busy) {
-    if (busy.conversationId === conv.id) return say("Got it, passing that to the agent.");
-    const where = getConversation(busy.conversationId);
-    return say(`I'm busy with another task${where ? ` (“${where.title}”)` : ""}. Say "stop" to end it, then ask again.`);
-  }
+  // 4. A task is going in this conversation: the text is a note for the agent. Tasks in other
+  //    conversations don't block this one (several run at once; startChatRun enforces the cap).
+  if (convRun) return say("Got it, passing that to the agent.");
 
   // 5. A new request.
   const intent: Intent = await classify(text, deps.planner);

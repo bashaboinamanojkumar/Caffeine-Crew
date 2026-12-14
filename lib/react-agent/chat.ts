@@ -83,8 +83,38 @@ export class StopError extends Error {
 export const isStopIntent = (text: string) =>
   /\b(stop|cancel|abort|halt|kill)\b/i.test(text) || /\b(don'?t|do not|never) (pay|send|submit)\b/i.test(text);
 
-export const activeRuns = () =>
-  read().runs.filter((r) => r.status === "running" || r.status === "waiting_approval" || r.status === "waiting_input");
+const isLive = (status: string) => status === "running" || status === "waiting_approval" || status === "waiting_input";
+
+/** Runs that are going. Several can run at once (one per conversation, up to MAX_PARALLEL_RUNS). */
+export const activeRuns = () => {
+  reapOrphans();
+  return read().runs.filter((r) => isLive(r.status));
+};
+
+/** Did this process start the run (and is it still in its loop)? */
+export const isRunLive = (runId: string) => live().has(runId);
+
+/**
+ * A chat run lives in the server process that started it. One the store still calls "running" that this
+ * process doesn't know was cut off by a restart (a deploy, a crash): end it, deny its approvals and close
+ * its browser, so it neither blocks new tasks nor shows "running" forever. 30 s of grace for a run that is
+ * just starting.
+ */
+export function reapOrphans(graceMs = 30_000) {
+  const known = live();
+  const cutoff = Date.now() - graceMs;
+  const orphans = read().runs.filter((r) => r.kind === "chat" && isLive(r.status) && !known.has(r.id) && Date.parse(r.startedAt) < cutoff);
+  if (!orphans.length) return 0;
+  const ids = new Set(orphans.map((r) => r.id));
+  update((db) => {
+    for (const r of db.runs)
+      if (ids.has(r.id) && isLive(r.status))
+        Object.assign(r, { status: "failed", error: "Interrupted: the app restarted while this was running. Ask again to retry.", endedAt: now() });
+  });
+  for (const a of read().approvals.filter((x) => ids.has(x.runId) && x.status === "pending")) decide(a.id, false, "the run was interrupted");
+  for (const r of orphans) if (r.sessionId) void stopSession(r.sessionId).catch(() => {});
+  return orphans.length;
+}
 
 // --- Asks and answers ----------------------------------------------------------------------------
 

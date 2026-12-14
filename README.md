@@ -196,6 +196,7 @@ See [`.env.example`](.env.example). Required: `NOTTE_API_KEY`, `OPENAI_API_KEY`.
 | `NOTTE_API_KEY` | [console.notte.cc/apikeys](https://console.notte.cc/apikeys) |
 | `OPENAI_API_KEY`, `LLM_PROVIDER`, `LLM_MODEL`, `LLM_BASE_URL`, `LLM_API_KEY` | Model. Default `openai` / `gpt-5.4-mini`. `LLM_BASE_URL` = any OpenAI-compatible gateway |
 | `MAX_PER_PAYMENT_USD`, `MAX_DAILY_USD`, `ALLOWED_PAYEES`, `APPROVAL_TIMEOUT_SEC` | Hard limits, checked before a human is asked. `ALLOWED_PAYEES` is comma-separated; `Name#4471` also pins the payee's verified account, so a changed account is refused |
+| `MAX_PARALLEL_RUNS`, `RUN_MAX_MINUTES` | Tasks that run at once (default 3, one per chat; a local Chrome runs one), and minutes before a task is stopped (default 15). A run a restart cut off is closed out on its own |
 | `BILL_INVOICE_ID` | Invoice id of the demo bill (default `bay-power-2026-12`). One payment per invoice: set a new id to pay the bill again in a rehearsal |
 | `APP_TOKEN` | Shared secret for the web app. Required by `./tunnel.sh`. `/gym/*`, `/slides/`, `GET /api/health` and the webhooks stay open |
 | `PORT` | Host port for `./run.sh` and `./tunnel.sh` (default 3000) |
