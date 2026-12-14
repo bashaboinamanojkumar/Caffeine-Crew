@@ -16,7 +16,8 @@ const LIVE = new Set(["running", "waiting_approval", "waiting_input"]);
 export function channels() {
   return [
     { id: "email", label: "email", address: config.primitive.from || undefined, state: config.primitive.mock ? "mock" : "live" },
-    { id: "sms", label: "SMS / iMessage", address: process.env.PHOTON_NUMBER || undefined, state: config.photon.mock ? "mock" : "live" },
+    // The agent's Photon line takes texts and calls, so the call number doubles as the SMS number.
+    { id: "sms", label: "SMS / iMessage", address: process.env.PHOTON_NUMBER || process.env.PHOTON_VOICE_NUMBER || undefined, state: config.photon.mock ? "mock" : "live" },
     phoneChannel(),
     { id: "browser", label: "browser", address: "Notte cloud browser", state: config.notte.apiKey ? "live" : "off", note: secretProxyStatus().on ? `Secret proxy on for ${secretProxyStatus().hosts.join(", ")}` : undefined },
   ] as const;
