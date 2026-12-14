@@ -83,3 +83,40 @@ export function checkDuplicate(req: { invoiceId?: string }, past: PastPayment[])
       `Don't pay again: check account activity for that debit. If the bill really is unpaid, a human must start a new invoice.`,
   };
 }
+
+/** A form control as the page scan lists it (lib/agent/tools.ts LIST_FIELDS, lib/react-agent PAGE_SCAN). */
+export type FormField = { selector: string; label: string; value: string; kind?: string; type?: string; inputType?: string };
+
+/** "$4,250.00", "42.50 USD" -> number. undefined = not a plain amount. */
+export function parseAmount(v: string): number | undefined {
+  const s = v.replace(/usd|[$\s]/gi, "").replace(/,/g, "");
+  return /^\d+(?:\.\d+)?$/.test(s) ? Number(s) : undefined;
+}
+const norm = (s: string) => s.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * The form being submitted must hold exactly what was approved: the amount field equals the approved amount (and is
+ * under the per-payment cap), the payee name field equals the approved payee (not just contains it), and a pinned
+ * account is the account field's value. pageMismatch only asks whether the numbers appear somewhere on the page,
+ * so a statement line "$42.50" used to cover a form that pays 4250. Checks only the fields the form has; a page with
+ * no amount field (a checkout) keeps the page-level checks. An amount field that can't be read fails closed.
+ */
+export function formMismatch(fields: FormField[], approved: PaymentRequest, limits: Pick<Limits, "maxPerPaymentUsd" | "allowedPayees">): string | undefined {
+  const inputs = fields.filter((f) => (f.kind ?? f.type) === "input" && !/^(checkbox|radio|hidden|password)$/i.test(f.inputType ?? ""));
+  // The field's name or id plus its label (not the raw selector: 'input[name="payee.address.street"]' contains "name").
+  const key = (f: FormField) => `${f.selector.match(/name=["']?([^"'\]]+)/)?.[1] ?? f.selector} ${f.label}`;
+  for (const f of inputs.filter((x) => /amount/i.test(key(x)) && !/verify/i.test(key(x)))) {
+    const n = parseAmount(f.value);
+    if (n === undefined) return `Can't read the amount field (${f.label || f.selector}: "${f.value}"). Ask the human to check the form.`;
+    if (n > limits.maxPerPaymentUsd) return `The amount field holds $${n.toFixed(2)}, over the per-payment limit of $${limits.maxPerPaymentUsd}.`;
+    if (Math.abs(n - approved.amountUsd) >= 0.005) return `The amount field holds $${n.toFixed(2)}, not the approved $${approved.amountUsd.toFixed(2)}.`;
+  }
+  for (const f of inputs.filter((x) => (/payee/i.test(key(x)) && /name/i.test(key(x))) || /^payee:?$/i.test(x.label.trim())))
+    if (norm(f.value) !== norm(approved.payee)) return `The payee field holds "${f.value}", not the approved "${approved.payee}".`;
+  const pinned = limits.allowedPayees.map(parsePayee).filter((p) => p.account && norm(p.name) === norm(approved.payee));
+  if (pinned.length)
+    for (const f of inputs.filter((x) => /account/i.test(key(x)) && !/verify|confirm|from/i.test(key(x))))
+      if (!pinned.some((p) => f.value.replace(/\D/g, "").endsWith(p.account!)))
+        return `${approved.payee}'s verified account ends ${pinned[0].account}, but the account field holds "${f.value}". Ask the user before paying.`;
+  return undefined;
+}

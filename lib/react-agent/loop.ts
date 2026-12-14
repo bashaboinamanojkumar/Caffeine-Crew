@@ -14,7 +14,7 @@
 // - "stop" in the chat halts the loop, even while it waits on a human or an approval.
 import { z } from "zod";
 import { read, update, now } from "../store";
-import { accountMismatch, isSensitiveLabel, pageMismatch } from "../trust/policy";
+import { accountMismatch, formMismatch, isSensitiveLabel, pageMismatch } from "../trust/policy";
 import { consumeApproval, requestApproval } from "../trust/approvals";
 import { config } from "../config";
 import type { Browser, PageState } from "./browser";
@@ -256,7 +256,10 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
       return { blocked: true, message: `"${label}" commits a payment or an irreversible change. Call request_approval first, then click it again.` };
     // The approval is for one payee and one amount. If the page changed since, it doesn't cover this click.
     const text = await browser.pageText();
-    const mismatch = pageMismatch(text, approval.payee, approval.amountUsd) ?? accountMismatch(text, approval.payee, config.trust.allowedPayees);
+    // The form being submitted must hold the approved amount, payee and (pinned) account, not just show them somewhere.
+    const { fields } = await browser.observe();
+    const mismatch =
+      formMismatch(fields, approval, config.trust) ?? pageMismatch(text, approval.payee, approval.amountUsd) ?? accountMismatch(text, approval.payee, config.trust.allowedPayees);
     if (mismatch) return { blocked: true, message: `The page no longer matches what was approved ($${approval.amountUsd.toFixed(2)} to ${approval.payee}): ${mismatch}` };
     if (!consumeApproval(runId)) return { blocked: true, message: "The approval was already used." };
     return undefined;
