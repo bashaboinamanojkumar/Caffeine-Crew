@@ -15,6 +15,7 @@
 # The agent under test never gets it. To use the harness in a browser: open /harness and paste it.
 set -euo pipefail
 cd "$(dirname "$0")"
+case "${1:-}" in -h|--help|help) sed -n '2,15p' "$0"; exit 0 ;; esac
 
 GYMS_PORT="${GYMS_PORT:-8710}"
 export GYMS_PORT

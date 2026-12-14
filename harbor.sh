@@ -12,6 +12,9 @@
 # The bench is pinned to BENCH_REF.
 set -euo pipefail
 cd "$(dirname "$0")"
+case "${1:-}" in -h|--help|help) sed -n '2,12p' "$0"; exit 0 ;; esac
+command -v docker >/dev/null && docker info >/dev/null 2>&1 || { echo "Docker isn't running. Start Docker Desktop and try again."; exit 1; }
+command -v git >/dev/null || { echo "./harbor.sh needs git, to fetch personal-agent-bench."; exit 1; }
 
 BENCH_REF="${BENCH_REF:-deb7790}"   # deb7790 = public tasks/ + held-out tasks-test/
 BENCH_DIR="${BENCH_DIR:-.data/personal-agent-bench}"

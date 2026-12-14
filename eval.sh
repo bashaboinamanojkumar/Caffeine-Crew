@@ -14,6 +14,7 @@ cd "$(dirname "$0")"
 IMAGE="${EVAL_IMAGE:-caffeine-crew-test:latest}"
 BEFORE_REF="${BEFORE_REF:-9d1ff0e}"
 mode="${1:-after}"
+case "$mode" in -h|--help|help) sed -n '2,11p' "$0"; exit 0 ;; esac
 
 command -v docker >/dev/null && docker info >/dev/null 2>&1 || { echo "Docker isn't running. Start Docker Desktop and try again."; exit 1; }
 echo "Building the test image (first time takes a minute)..."

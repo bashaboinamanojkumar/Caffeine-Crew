@@ -6,6 +6,7 @@
 #   ./vault-check.sh
 set -euo pipefail
 cd "$(dirname "$0")"
+case "${1:-}" in -h|--help|help) sed -n '2,6p' "$0"; exit 0 ;; esac
 
 IMAGE="${EVAL_IMAGE:-caffeine-crew-test:latest}"
 command -v docker >/dev/null && docker info >/dev/null 2>&1 || { echo "Docker isn't running. Start Docker Desktop and try again."; exit 1; }
