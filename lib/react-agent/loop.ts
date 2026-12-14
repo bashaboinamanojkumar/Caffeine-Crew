@@ -178,6 +178,31 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
   const hints: string[] = [];
   // Once a card is typed into the page, screenshots could show it: stop sending them to the model.
   let cardOnPage = false;
+  // What this run typed from the Wallet, per page. The model never sees those values (card fields are
+  // blanked, iframe fields show no value, no screenshot), so without this it types them again and again.
+  const walletFilled = new Map<string, { field: WalletField; url: string }>();
+  const filledHere = (url = page?.url ?? "") => [...walletFilled].filter(([, w]) => w.url === url);
+  function markWalletFilled(p: PageState) {
+    const here = filledHere(p.url);
+    if (!here.length) return;
+    for (const [target, w] of here) {
+      const f = p.fields.find((x) => x.selector === target);
+      if (f) f.value = `${MASK} (filled from Wallet: ${w.field})`;
+      p.elements = p.elements?.map((line) => (line.startsWith(`${target} |`) && !line.includes("filled from Wallet") ? `${line} | filled from Wallet: ${w.field}` : line));
+    }
+    const list = here.map(([target, w]) => `${w.field} in ${target}`).join(", ");
+    p.text = `[Already filled from the Wallet on this page: ${list}. You can't see these values (they look empty or show ${MASK}), but they are in the page. Don't fill them again.]\n\n${p.text.replace(/^\[Already filled from the Wallet[^\]]*\]\n\n/, "")}`;
+  }
+  /** Card fields a Pay click still needs, when this page has a card typed into it. */
+  function missingCardFields(): WalletField[] {
+    const have = new Set(filledHere().map(([, w]) => w.field));
+    if (![...have].some((f) => isCardField(f))) return [];
+    const missing: WalletField[] = [];
+    if (!have.has("card_number")) missing.push("card_number");
+    if (!have.has("card_expiration") && !(have.has("card_exp_month") && have.has("card_exp_year"))) missing.push("card_expiration");
+    if (!have.has("card_cvv")) missing.push("card_cvv");
+    return missing;
+  }
   const skills = o.skills ?? skillsFor(o.task, { purchase: Boolean(o.purchase) });
   if (skills.length) updateCurrentSpan({ metadata: { skills: skills.map((s) => s.name) } });
 
@@ -214,6 +239,7 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
       checkStop();
       const p = redact(runId, await browser.observe());
       if (cardOnPage) delete p.screenshot;
+      markWalletFilled(p);
       const captcha = detectCaptcha(p);
       if (!captcha) {
         page = p;
@@ -252,6 +278,10 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
     const label = await browser.labelFor(target);
     if (label === undefined) return { blocked: true, message: `No element matches "${target}". Use a selector exactly as listed in the latest observation.` };
     if (!isSensitiveLabel(label)) return undefined;
+    // A Pay click with half a card fails on the page but would still use up the approval.
+    const missing = missingCardFields();
+    if (missing.length)
+      return { blocked: true, message: `The card isn't complete yet. Fill ${missing.join(" and ")} with fill_from_wallet first, then click "${label}".` };
     const approval = read().approvals.find((a) => a.runId === runId && a.status === "approved" && !a.used);
     if (!approval)
       return { blocked: true, message: `"${label}" commits a payment or an irreversible change. Call request_approval first, then click it again.` };
@@ -385,8 +415,15 @@ export async function runReactLoop(o: LoopOptions): Promise<LoopResult> {
           const ok = o.wallet.loginHosts.some((h) => host === h || host.endsWith(`.${h}`));
           if (!ok) return { blocked: true, message: `The Wallet has no login for ${host || "this site"}. Ask the human with ask_user instead.` };
         }
+        const done = walletFilled.get(target);
+        if (done && done.field === field && done.url === (page?.url ?? ""))
+          return { success: true, message: `${field} is already in ${target} (filled from the Wallet earlier). You can't see it, but it's there. Go on to the next empty field.` };
         const r = await o.wallet.fill(target, field);
-        if (isCardField(field) && r.success) cardOnPage = true;
+        if (r.success) {
+          if (isCardField(field)) cardOnPage = true;
+          walletFilled.set(target, { field, url: page?.url ?? "" });
+          if (page) markWalletFilled(page);
+        }
         return redact(runId, r);
       }
       case "finish":

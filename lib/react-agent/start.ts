@@ -74,7 +74,12 @@ const NOTTE_STANDIN: Record<"email" | "username" | "password" | "mfa", string> =
  */
 /** Browsers echo the typed value back ("Filled 'CVC' with the value: '123'"): never pass that on. */
 const quiet = (field: WalletField, r: { success: boolean; message?: string }) =>
-  ({ success: r.success, message: r.success ? `Filled ${field} from the Wallet.` : `Couldn't fill ${field} there. Try another field, or a dropdown.` });
+  ({
+    success: r.success,
+    message: r.success
+      ? `Filled ${field} from the Wallet. You can't see Wallet values: the field will look empty or show ••••, but it is filled. Don't fill it again.`
+      : `Couldn't fill ${field} there. Try another field, or a dropdown.`,
+  });
 
 async function walletFill(browser: Browser, runId: string, userId: string, target: string, field: WalletField) {
   if (!isCardField(field)) {
