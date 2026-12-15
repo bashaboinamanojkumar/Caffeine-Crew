@@ -188,7 +188,7 @@ describe("signing in from the vault", () => {
         profileId: async () => "profile_fake",
         brain: { decide: async (ctx) => (seen.push(JSON.parse(JSON.stringify(ctx))), ((s) => (typeof s === "function" ? s() : s))(steps[i++])) },
         learn: false,
-        waits: { pollMs: 10, answerTimeoutMs: 2000, approvalWaitMs: 2000 },
+        waits: { pollMs: 10, answerTimeoutMs: 2000, approvalWaitMs: 2000, commitSettleMs: 0, verifyRetryMs: 0 },
       },
       "parabank",
     );

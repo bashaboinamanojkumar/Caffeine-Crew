@@ -144,7 +144,7 @@ describe("chat agent: 'add all my card offers'", () => {
       profileId: async () => "local",
       brain: rewardsReplayBrain(),
       learn: false,
-      waits: { pollMs: 10, answerTimeoutMs: 5000, approvalWaitMs: 5000 },
+      waits: { pollMs: 10, answerTimeoutMs: 5000, approvalWaitMs: 5000, commitSettleMs: 0, verifyRetryMs: 0 },
     });
     const runId = started.run!.id;
     const t = setInterval(() => {
@@ -188,7 +188,7 @@ describe("chat agent: 'add all my card offers'", () => {
           profileId: async () => "local",
           brain: rewardsReplayBrain(),
           learn: false,
-          waits: { pollMs: 10, answerTimeoutMs: 5000, approvalWaitMs: 5000 },
+          waits: { pollMs: 10, answerTimeoutMs: 5000, approvalWaitMs: 5000, commitSettleMs: 0, verifyRetryMs: 0 },
         });
         const runId = started.run!.id;
         const t = setInterval(() => {

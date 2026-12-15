@@ -37,7 +37,7 @@ export class LocalBrowser implements Browser {
   // and the default 30 s wait stalled every observation. The loop works without a screenshot.
   async observe(): Promise<PageState> {
     const p = this.page;
-    const scan = (await p.evaluate(PAGE_SCAN).catch(() => ({ fields: [], markers: [] }))) as { fields: Field[]; markers: string[] };
+    const scan = (await p.evaluate(PAGE_SCAN).catch(() => ({ fields: [], markers: [] }))) as { fields: Field[]; markers: string[]; overlay?: PageState["overlay"] };
     this.known.clear();
     for (const f of scan.fields) this.known.set(f.selector, { label: f.label, inputType: f.inputType });
     const shot = await p.screenshot({ type: "png", timeout: 3000 }).catch(() => undefined);
@@ -48,6 +48,7 @@ export class LocalBrowser implements Browser {
       title: await p.title().catch(() => ""),
       text: text.length > 4000 ? `${text.slice(0, 4000)}\n...[truncated]` : text,
       fields: scan.fields,
+      overlay: scan.overlay,
       captchaMarkers: scan.markers,
       screenshot: shot ? { base64: shot.toString("base64"), mediaType: "image/png" } : undefined,
     };
@@ -78,6 +79,11 @@ export class LocalBrowser implements Browser {
     const el = await this.page.$(target).catch(() => null);
     return el ? String(await el.evaluate((e) => (e.getAttribute("type") || "").toLowerCase())) : undefined;
   }
+  async pressKey(key: string) {
+    await this.page.keyboard.press(key);
+    return { success: true, message: `Pressed ${key}.` };
+  }
+
   async pageText() {
     return String(await this.page.evaluate(PAGE_TEXT));
   }

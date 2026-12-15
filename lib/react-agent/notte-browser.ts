@@ -33,7 +33,15 @@ export const PAGE_SCAN = `(() => {
   ];
   const markers = [];
   for (const [s, name] of checks) { const e = document.querySelector(s); if (e && visible(e) && !markers.includes(name)) markers.push(name); }
-  return { fields, markers };
+  // Something fixed over the whole viewport (a dialog and its backdrop), with page content behind it.
+  const fixedAt = (x, y) => { let f = null; for (let e = document.elementFromPoint(innerWidth * x, innerHeight * y); e && e !== document.documentElement; e = e.parentElement) if (getComputedStyle(e).position === 'fixed') f = e; return f; };
+  const over = [[.5, .5], [.1, .1], [.9, .1], [.1, .9], [.9, .9]].map(([x, y]) => fixedAt(x, y));
+  const behind = over.every(Boolean) && [...document.querySelectorAll('input,select,textarea,iframe,button,a')].some((e) => e.getClientRects().length && !over.some((o) => o.contains(e)));
+  const overlay = behind ? { text: over[0].innerText.replace(/\\s+/g, ' ').trim().slice(0, 200), buttons: [...over[0].querySelectorAll('button,a,[role=button]')].map((b) => (b.innerText || b.getAttribute('aria-label') || '').trim().slice(0, 40)).filter(Boolean).slice(0, 8) } : undefined;
+  // What a person can read. Long dropdowns are cut: their options are one click away, not page text.
+  let text = document.body.innerText;
+  for (const s of document.querySelectorAll('select')) if (s.innerText.length > 120) text = text.replace(s.innerText, () => s.innerText.slice(0, 40).replace(/\\n/g, ' ') + '... (a long list of options)');
+  return { fields, markers, overlay, text };
 })()`;
 
 const PAGE_TEXT = `(() => document.body.innerText + "\\n" + [...document.querySelectorAll("input,select,textarea")].map((e) => e.tagName === "SELECT" ? e.options[e.selectedIndex]?.text : (e.type === "password" ? "" : e.value)).join("\\n"))()`;
@@ -41,6 +49,24 @@ const PAGE_TEXT = `(() => document.body.innerText + "\\n" + [...document.querySe
 const isNotteId = (ref: string) => /^[A-Z]{1,2}\d+$/.test(ref);
 const target = (ref: string) => (isNotteId(ref) ? { id: ref } : { selector: ref });
 const truncate = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}\n...[truncated]` : s);
+/** Scraped text without what only fills space: frame URLs, and dropdowns pasted as one word ("AlabamaAlaska..."). */
+export function condense(text: string): string {
+  return text
+    .split("\n")
+    .filter((l) => !/^IFRAME \S+:?\s*$/.test(l))
+    .map((l) => ((l.match(/[a-z)][A-Z]/g)?.length ?? 0) > 8 ? `${l.slice(0, 40)}... (a long list of options)` : l))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n");
+}
+/** The frames' part of a scrape. Its main-page part also holds hidden text ("Thanks for your order!" waiting in
+ * a closed panel), which reads like something that happened, so the main page's text comes from the DOM instead. */
+const frameText = (scraped: unknown) => {
+  const md = String((scraped as { markdown?: string } | undefined)?.markdown ?? "");
+  const i = md.search(/^IFRAME /m);
+  if (i < 0) return "";
+  // A CAPTCHA's frame sits hidden on many pages, "Please try again" included. A shown one is found by PAGE_SCAN.
+  return md.slice(i).split(/^(?=IFRAME )/m).filter((f) => !/^IFRAME \S*captcha/i.test(f)).join("");
+};
 const jsData = (r: { data?: unknown } | undefined) => (r?.data as { markdown?: string } | undefined)?.markdown;
 
 async function toBase64(raw: unknown): Promise<string | undefined> {
@@ -61,18 +87,33 @@ export class NotteBrowser implements Browser {
 
   async observe(): Promise<PageState> {
     // Sequential on purpose: two page operations at once on one session can step on each other.
-    const obs = await this.n.observe(this.sessionId, {});
+    // Notte's observe sometimes fails with a 500 ("unexpected error within the browser session") and works
+    // a moment later: retry twice before letting it end the run.
+    let obs!: Awaited<ReturnType<typeof this.n.observe>>;
+    for (let i = 0; ; i++) {
+      try {
+        obs = await this.n.observe(this.sessionId, {});
+        break;
+      } catch (e) {
+        if (i >= 2 || !/\b5\d\d\b|timed? ?out|ECONNRESET|fetch failed/i.test(e instanceof Error ? e.message : String(e))) throw e;
+        await new Promise((r) => setTimeout(r, 2000 * (i + 1)));
+      }
+    }
     const scan = await this.n.execute(this.sessionId, { type: "evaluate_js", code: PAGE_SCAN }).catch(() => undefined);
     const scraped = await this.n.scrape(this.sessionId, {}).catch(() => undefined);
     let fields: Field[] = [];
     let captchaMarkers: string[] = [];
+    let overlay: PageState["overlay"];
+    let visible: string | undefined;
     try {
       // evaluate_js hands back the result as JSON (sometimes JSON inside a JSON string).
       let parsed: unknown = JSON.parse(String(jsData(scan) ?? "{}"));
       if (typeof parsed === "string") parsed = JSON.parse(parsed);
-      const p = parsed as { fields?: Field[]; markers?: string[] };
+      const p = parsed as { fields?: Field[]; markers?: string[]; overlay?: PageState["overlay"]; text?: string };
       fields = p.fields ?? [];
       captchaMarkers = p.markers ?? [];
+      overlay = p.overlay;
+      visible = p.text;
     } catch {}
     this.known.clear();
     const elements: string[] = [];
@@ -86,10 +127,12 @@ export class NotteBrowser implements Browser {
     return {
       url: obs.metadata?.url ?? "",
       title: obs.metadata?.title ?? "",
-      text: truncate(String((scraped as { markdown?: string } | undefined)?.markdown ?? ""), 4000),
+      // Without the DOM text (the scan failed), the whole scrape is better than nothing.
+      text: truncate(condense(visible !== undefined ? `${visible}\n\n${frameText(scraped)}` : String((scraped as { markdown?: string } | undefined)?.markdown ?? "")), 8000),
       fields,
       elements,
       category: obs.space?.category ?? undefined,
+      overlay,
       captchaMarkers,
       screenshot: shot ? { base64: shot, mediaType: "image/png" } : undefined,
     };
@@ -97,6 +140,12 @@ export class NotteBrowser implements Browser {
 
   private async exec(action: Record<string, unknown>): Promise<ActionResult> {
     const r = await this.n.execute(this.sessionId, action as never);
+    // "a[href='/billpay']" matched 2 elements (a nav link and a tile): use the first visible one rather
+    // than failing the same way on every retry.
+    if (!r.success && typeof action.selector === "string" && /matched \d+ elements/.test(r.message ?? "")) {
+      const again = await this.n.execute(this.sessionId, { ...action, selector: `${action.selector} >> visible=true >> nth=0` } as never).catch(() => undefined);
+      if (again?.success) return { success: true, message: `${again.message ?? "Done."} (The selector matched several elements; I used the first visible one.)` };
+    }
     return { success: r.success, message: r.message };
   }
 
@@ -111,6 +160,9 @@ export class NotteBrowser implements Browser {
   }
   click(ref: string) {
     return this.exec({ type: "click", ...target(ref) });
+  }
+  pressKey(key: string) {
+    return this.exec({ type: "press_key", key });
   }
 
   private async attr(ref: string, expr: string): Promise<string | undefined> {
@@ -136,11 +188,11 @@ export class NotteBrowser implements Browser {
   }
 
   /** Text the payment check reads. Hosted checkouts (Stripe) show the total inside a cross-origin iframe,
-   * which page JS can't read, so Notte's scrape (it walks iframes) is added to the main frame's text. */
+   * which page JS can't read, so the frames in Notte's scrape are added to the main frame's visible text. */
   async pageText() {
     const r = await this.n.execute(this.sessionId, { type: "evaluate_js", code: PAGE_TEXT });
     const scraped = await this.n.scrape(this.sessionId, {}).catch(() => undefined);
-    return `${String(jsData(r) ?? "")}\n${String((scraped as { markdown?: string } | undefined)?.markdown ?? "")}`;
+    return `${String(jsData(r) ?? "")}\n${frameText(scraped)}`;
   }
 
   async saveLogin() {

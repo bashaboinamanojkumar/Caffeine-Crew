@@ -8,6 +8,8 @@ import { notify } from "../adapters/notify";
 import { getChore } from "../agent/chores";
 import type { Browser } from "./browser";
 import { runReactLoop, type Brain, type LoopOptions } from "./loop";
+import { pageConfirms } from "./confirm";
+export { pageConfirms } from "./confirm";
 import { postEvent, registerRun, unregisterRun, onStop, activeRuns, requestStop, StopError } from "./chat";
 
 const envNum = (name: string, fallback: number) => {
@@ -202,7 +204,8 @@ function walletBrief(loginHosts: string[], purchase: ReturnType<typeof getPurcha
     lines.push(
       "Before clicking Pay, fill every required field, or the payment won't go through. A name field (Full name, Name on card): fill_from_wallet card_holder_name. " +
         "Anything else the checkout requires that you don't have (a shipping or billing address, a phone): fill a sensible value yourself and keep going; don't stop or ask for it. " +
-        "If the address box offers 'Enter address manually', click it first to get separate fields. After Pay, if the form is still there, read the page for the error, fix it and try again.",
+        "If the address box offers 'Enter address manually', click it first to get separate fields. Card fields (number, expiry, CVC) only ever with fill_from_wallet. " +
+        "After Pay, observe: finish with success=true only when the page confirms the order (order number, receipt, thank you, payment successful). If it still shows the form, read the page for the error, fix it and try again.",
     );
     lines.push("The payee in request_approval is the merchant name as the page shows it.");
     if (purchase.limitUsd !== undefined) lines.push(`The human's limit for this purchase is $${purchase.limitUsd.toFixed(2)}. If the total is higher, don't ask for approval: finish with success=false and say the total.`);
@@ -275,7 +278,8 @@ async function execute(run: Run, taskId: ChatTaskId | "web", target: Target, dep
         allowedHosts: t.allowedHosts,
         blockedUrls: t.blockedUrls,
         // ~2 clicks per offer across 3 pages: the offers errand needs more steps than one bill.
-        maxSteps: deps.maxSteps ?? (taskId === "add-offers" ? 90 : undefined),
+        // A checkout has many fields (contact, address, card): 40 steps isn't enough with one retry.
+        maxSteps: deps.maxSteps ?? (taskId === "add-offers" ? 90 : run.purchaseId ? 60 : undefined),
         waits: deps.waits,
         onLoginSaved: () =>
           update((db) => {
@@ -309,9 +313,17 @@ async function execute(run: Run, taskId: ChatTaskId | "web", target: Target, dep
       } else if (verified && t.successCheck && ownGym) {
         verified = billDebits({ payee: "Bay Power & Light", amount: 42.5 }).filter((d) => d.at >= run.startedAt).length === 1;
       } else if (verified && t.successCheck) {
-        verified = await (deps.verify ?? (async (sid, q) => (await notte().sessions.check(sid, { question: q })).probability >= 0.5))(opened.sessionId, t.successCheck).catch(
-          () => false,
-        );
+        // First the final page itself: a confirmation (transaction id, "thank you", receipt...) plus the
+        // approved amount. Notte's page check said "no" on pages that plainly confirmed the payment, so it
+        // is only asked when the text doesn't settle it. A confirmation can take a few seconds to appear.
+        const paid = read().approvals.filter((a) => a.runId === run.id && a.used).map((a) => a.amountUsd);
+        const check = deps.verify ?? (async (sid: string, q: string) => (await notte().sessions.check(sid, { question: q })).probability >= 0.5);
+        verified = false;
+        for (let i = 0; i < 3 && !verified && !signal.aborted; i++) {
+          if (i) await new Promise((r) => setTimeout(r, deps.waits?.verifyRetryMs ?? 5000));
+          const text = await Promise.resolve(opened.browser.pageText()).catch(() => "");
+          verified = (!result.thanksBeforePay && pageConfirms(text, paid)) || (await check(opened.sessionId, t.successCheck).catch((e) => (console.warn("[verify]", e instanceof Error ? e.message : e), false)));
+        }
       }
       patch({
         status: verified ? "succeeded" : "failed",

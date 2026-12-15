@@ -22,6 +22,8 @@ export type PageState = {
   elements?: string[];
   /** Notte's page category ("auth", "form", "captcha", ...), when known. */
   category?: string;
+  /** A dialog or layer (visible or not) lies over the whole page: clicks on what's behind it don't land. */
+  overlay?: { text: string; buttons: string[] };
   /** Signs of a bot check found in the DOM (reCAPTCHA/hCaptcha/Turnstile frames, challenge forms). */
   captchaMarkers?: string[];
   /** PNG/JPEG screenshot, base64, for vision models. Optional: the loop works without it. */
@@ -36,6 +38,8 @@ export interface Browser {
   fill(target: string, value: string): Promise<ActionResult>;
   select(target: string, option: string): Promise<ActionResult>;
   click(target: string): Promise<ActionResult>;
+  /** Press one key on the page ("Escape", "Tab"...). */
+  pressKey?(key: string): Promise<ActionResult>;
   /** Visible label of the element a click would hit. undefined = no such element. */
   labelFor(target: string): Promise<string | undefined>;
   /** HTML input type of a target ("password", "text"...). undefined = unknown. */

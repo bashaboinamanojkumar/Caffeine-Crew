@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeParaBank } from "./fixtures/fake-parabank";
-import type { BrainContext, Decision } from "@/lib/react-agent/loop";
+import type { Brain, BrainContext, Decision } from "@/lib/react-agent/loop";
 
 let dir: string;
 beforeEach(() => {
@@ -60,7 +60,7 @@ const until = async (cond: () => boolean, ms = 3000) => {
     await new Promise((r) => setTimeout(r, 10));
   }
 };
-const fast = { pollMs: 10, answerTimeoutMs: 5000, approvalWaitMs: 5000 };
+const fast = { pollMs: 10, answerTimeoutMs: 5000, approvalWaitMs: 5000, commitSettleMs: 0, verifyRetryMs: 0 };
 
 const PASSWORD = "Sup3r-Secret-pw!";
 const login: Step[] = [
@@ -108,12 +108,12 @@ const approveWhenAsked = (m: Awaited<ReturnType<typeof load>>, approve = true) =
   return () => clearInterval(t);
 };
 
-async function startRun(m: Awaited<ReturnType<typeof load>>, bank: FakeParaBank, steps: Step[], task: "pay-bill" | "connect" = "pay-bill") {
+async function startRun(m: Awaited<ReturnType<typeof load>>, bank: FakeParaBank, steps: Step[], task: "pay-bill" | "connect" = "pay-bill", extra: Pick<Brain, "reflect"> = {}) {
   const s = scripted(steps);
   const started = m.startChatRun(task, {
     openBrowser: async () => ({ browser: bank, sessionId: "sess_fake", viewerUrl: "https://viewer.example/embed" }),
     profileId: async () => "profile_fake",
-    brain: s.brain,
+    brain: { ...s.brain, ...extra },
     verify: async () => bank.page === "done",
     learn: false,
     waits: fast,
@@ -316,28 +316,100 @@ describe("asking the human", () => {
   });
 });
 
-describe("when stuck", () => {
-  it("asks the human after the same action fails three times, and passes their hint to the model", async () => {
+describe("no progress", () => {
+  const bad: Decision = { tool: "click", input: { target: "#does-not-exist" } };
+  const stuckAsk = (m: Awaited<ReturnType<typeof load>>, id: string) => m.chatEvents(id).find((e) => e.kind === "ask" && e.text === "I'm stuck");
+
+  it("makes the agent think again, tells the human in the chat, and keeps going", async () => {
     const m = await load();
-    const bank = new FakeParaBank();
-    const bad = { tool: "click", input: { target: "#does-not-exist" } };
-    const r = await startRun(m, bank, [bad, bad, bad, (ctx) => ({ tool: "finish", input: { success: false, summary: ctx.notes.join(" ") } })]);
-    await until(() => m.chatEvents(r.runId).some((e) => e.kind === "ask" && e.text === "I'm stuck"));
-    const ask = m.chatEvents(r.runId).find((e) => e.text === "I'm stuck")!;
-    expect(ask.ui!.actions.map((a) => a.label)).toEqual(["Carry on", "Stop the run"]);
-    m.answerEvent(r.runId, ask.id, "submit", { hint: "use the Log In button" });
+    const reflect = vi.fn(async (_ctx: BrainContext, _why: string) => ({ diagnosis: "That button isn't on this page.", plan: "Log in first." }));
+    const r = await startRun(m, new FakeParaBank(), [bad, bad, bad, (ctx) => ({ tool: "finish", input: { success: false, summary: ctx.reflection ?? "none" } })], undefined, { reflect });
     const run = await r.done;
-    expect(run.summary).toContain("use the Log In button");
+    expect(reflect).toHaveBeenCalledTimes(1);
+    expect(reflect.mock.calls[0][1]).toMatch(/click #does-not-exist" 3 times/);
+    expect(run.summary).toContain("That button isn't on this page. Log in first.");
+    expect(m.chatEvents(r.runId).some((e) => e.role === "agent" && e.text === "That button isn't on this page. Log in first.")).toBe(true);
+    expect(stuckAsk(m, r.runId)).toBeUndefined();
   });
 
-  it("counts retries as the same action even when the model's note changes", async () => {
+  it("catches repeats with other steps in between, not only the same step three times in a row", async () => {
+    const m = await load();
+    const type = (name: string, value: string): Decision => ({ tool: "fill", input: { target: `input[name="${name}"]`, value } });
+    const other: Decision = { tool: "click", input: { target: "#nope" } };
+    const reflect = vi.fn(async () => ({ diagnosis: "I keep typing the same.", plan: "Click Log In." }));
+    const user = type("username", "demo");
+    const r = await startRun(m, new FakeParaBank(), [user, other, user, other, user, { tool: "observe", input: {} }, { tool: "finish", input: { success: false, summary: "ok" } }], undefined, { reflect });
+    await r.done;
+    expect(reflect).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops retrying a site that keeps answering with its own error page", async () => {
     const m = await load();
     const bank = new FakeParaBank();
-    const retry = (n: number) => ({ tool: "click", input: { target: "#nope", note: `try ${n}` } });
-    const r = await startRun(m, bank, [retry(1), retry(2), retry(3), retry(4)]);
-    await until(() => m.chatEvents(r.runId).some((e) => e.text === "I'm stuck"));
-    m.answerEvent(r.runId, m.chatEvents(r.runId).find((e) => e.text === "I'm stuck")!.id, "cancel");
+    const observe = bank.observe.bind(bank);
+    let broken = false;
+    vi.spyOn(bank, "observe").mockImplementation(async () => (broken ? { ...(await observe()), url: "https://parabank.parasoft.com/error", text: "Internal Server Error", fields: [] } : observe()));
+    const back: Decision = { tool: "goto", input: { url: "https://parabank.parasoft.com/parabank/index.htm" } };
+    const submit = () => ((broken = true), back);
+    const retry = () => ((broken = false), back);
+    const reflect = vi.fn(async (_ctx: BrainContext, _why: string) => ({ diagnosis: "The bank's server is down.", plan: "Finish and say so." }));
+    const r = await startRun(m, bank, [submit, retry, submit, { tool: "finish", input: { success: false, summary: "ok" } }], undefined, { reflect });
+    await r.done;
+    expect(reflect).toHaveBeenCalledTimes(1);
+    expect(reflect.mock.calls[0][1]).toMatch(/its own error page 2 times .*finish with success=false/);
+  });
+
+  it("sees a loop that runs over several pages", async () => {
+    const m = await load();
+    const bank = new FakeParaBank();
+    const observe = bank.observe.bind(bank);
+    let at = "a";
+    vi.spyOn(bank, "observe").mockImplementation(async () => ({ ...(await observe()), url: `https://parabank.parasoft.com/${at}`, fields: [] }));
+    vi.spyOn(bank, "goto").mockImplementation(async (u) => ((at = u.slice(-1)), { success: true }));
+    const go = (p: string): Decision => ({ tool: "goto", input: { url: `https://parabank.parasoft.com/${p}` } });
+    const reflect = vi.fn(async (_ctx: BrainContext, _why: string) => ({ diagnosis: "Going in circles.", plan: "Stop." }));
+    const r = await startRun(m, bank, [go("b"), go("a"), go("b"), go("a"), go("b"), go("a"), go("b"), { tool: "finish", input: { success: false, summary: "ok" } }], undefined, { reflect });
+    await r.done;
+    expect(reflect).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a run that moves forward alone", async () => {
+    const m = await load();
+    const reflect = vi.fn(async () => ({ diagnosis: "", plan: "" }));
+    const steps = ["a", "b", "c", "d", "e", "f"].map((v): Decision => ({ tool: "fill", input: { target: 'input[name="username"]', value: v } }));
+    const r = await startRun(m, new FakeParaBank(), [...steps, { tool: "finish", input: { success: false, summary: "ok" } }], undefined, { reflect });
+    await r.done;
+    expect(reflect).not.toHaveBeenCalled();
+  });
+
+  it("asks the human only when thinking again twice didn't help, and passes their hint to the model", async () => {
+    const m = await load();
+    const r = await startRun(m, new FakeParaBank(), [...Array(9).fill(bad), (ctx: BrainContext) => ({ tool: "finish", input: { success: false, summary: ctx.notes.join(" ") } })]);
+    await until(() => Boolean(stuckAsk(m, r.runId)));
+    expect(r.calls()).toBe(9);
+    const ask = stuckAsk(m, r.runId)!;
+    expect(ask.ui!.actions.map((a) => a.label)).toEqual(["Carry on", "Stop the run"]);
+    m.answerEvent(r.runId, ask.id, "submit", { hint: "use the Log In button" });
+    expect((await r.done).summary).toContain("use the Log In button");
+  });
+
+  it("keeps the question to the human short, however long the agent's own diagnosis is", async () => {
+    const m = await load();
+    const reflect = vi.fn(async () => ({ diagnosis: "long ".repeat(200), plan: "Try again." }));
+    const r = await startRun(m, new FakeParaBank(), Array(10).fill(bad), undefined, { reflect });
+    await until(() => Boolean(stuckAsk(m, r.runId)));
+    m.answerEvent(r.runId, stuckAsk(m, r.runId)!.id, "cancel");
     expect((await r.done).stopped).toBe(true);
+  });
+
+  it("says when a click that reported success changed nothing", async () => {
+    const m = await load();
+    const bank = new FakeParaBank();
+    vi.spyOn(bank, "click").mockResolvedValue({ success: true, message: "Clicked." });
+    vi.spyOn(bank, "labelFor").mockResolvedValue("Features");
+    const r = await startRun(m, bank, [{ tool: "click", input: { target: "#x" } }, { tool: "finish", input: { success: false, summary: "ok" } }]);
+    await r.done;
+    expect(last(r.seen[1]).message).toMatch(/Nothing in the page's text or elements changed/);
   });
 
   it("a fill aimed at a field that isn't there is blocked at once, with the closest real field", async () => {
@@ -350,23 +422,10 @@ describe("when stuck", () => {
     expect(String((step.output as { message: string }).message)).toMatch(/No field matches .*Did you mean .*username/);
   });
 
-  it("the same successful fill three times in a row is no progress either", async () => {
-    const m = await load();
-    const bank = new FakeParaBank();
-    const again = { tool: "fill", input: { target: 'input[name="username"]', value: "demo" } };
-    const r = await startRun(m, bank, [again, again, again, { tool: "finish", input: { success: false, summary: "ok" } }]);
-    await until(() => m.chatEvents(r.runId).some((e) => e.text === "I'm stuck"));
-    const ask = m.chatEvents(r.runId).find((e) => e.text === "I'm stuck")!;
-    expect(String(ask.ui!.components[0] && "text" in ask.ui!.components[0] ? ask.ui!.components[0].text : "")).toContain("isn't getting me anywhere");
-    m.answerEvent(r.runId, ask.id, "submit", {});
-    await r.done;
-  });
-
   it("'Stop the run' on the stuck card stops it", async () => {
     const m = await load();
     const bank = new FakeParaBank();
-    const bad = { tool: "click", input: { target: "#nope" } };
-    const r = await startRun(m, bank, [bad, bad, bad, bad]);
+    const r = await startRun(m, bank, Array(10).fill(bad));
     await until(() => m.chatEvents(r.runId).some((e) => e.text === "I'm stuck"));
     m.answerEvent(r.runId, m.chatEvents(r.runId).find((e) => e.text === "I'm stuck")!.id, "cancel");
     expect((await r.done).stopped).toBe(true);
