@@ -65,7 +65,8 @@ const when = (iso: string) => {
 };
 const CHANNEL_NAME: Record<ConvItem["channel"], string> = { web: "chat", photon: "SMS / iMessage", email: "email", voice: "phone call" };
 const CHANNEL_ICON: Record<ConvItem["channel"], React.ReactNode> = { web: I.chat, photon: I.sms, email: I.mail, voice: I.phone };
-const SUGGESTIONS = ["Pay my electric bill, up to $50", "Buy the cream on checkout.stripe.dev (Stripe test mode), up to $40", "Register me at the bank"];
+// Only demos that can finish: checkout.stripe.dev's Pay button does nothing when the agent drives it.
+const SUGGESTIONS = ["Pay my electric bill, up to $50", "Register me at the bank"];
 const money = (n: number) => `$${n.toFixed(2)}`;
 const pct = (part: number, whole: number) => `${Math.max(0, Math.min(100, whole > 0 ? (part / whole) * 100 : 0))}%`;
 const words = (status: string) => status.replace(/_/g, " ");
